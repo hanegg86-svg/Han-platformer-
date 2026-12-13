@@ -1,0 +1,1199 @@
+// ============================================================
+// Fire & Star Adventure Space — Module 3: Core Loop, Combat, Shop & UI
+// ============================================================
+'use strict';
+
+// --- Flow Helpers ---
+function startNewGame(startAt = 'STAGE1') {
+  AudioFX.init();
+  STATE.score = 0;
+  STATE.starEnergy = 35;
+  player.hp = player.maxHp;
+  player.invulnTimer = 0;
+  overlayTitle.classList.add('hidden');
+  overlayGameOver.classList.add('hidden');
+  overlayVictory.classList.add('hidden');
+  warpOverlay.classList.add('hidden');
+  if (startAt === 'STAGE2') setupStage2();
+  else if (startAt === 'STAGE3') setupStage3();
+  else if (startAt === 'STAGE4') setupStage4();
+  else if (startAt === 'STAGE5') setupStage5();
+  else if (startAt === 'BOSS') setupBossStage('ICE');
+  else setupStage1(true);
+}
+
+function triggerGameOver() {
+  STATE.mode = 'GAMEOVER';
+  AudioFX.stopBGM();
+  keys.left = false; keys.right = false;
+  gameoverScore.textContent = STATE.score;
+  const cpNote = document.getElementById('gameover-cp-note');
+  const btnRetryEl = document.getElementById('btn-retry');
+  if (STATE.checkpoint && STATE.checkpoint.mode === 'PLAY_BOSS') {
+    if (cpNote) cpNote.textContent = '👑 พร้อมสู้บอสประจำด่านใหม่อีกครั้งทันที!';
+    if (btnRetryEl) btnRetryEl.textContent = '👑 สู้บอสใหม่อีกครั้ง';
+  } else if (STATE.checkpoint && STATE.checkpoint.active) {
+    if (cpNote) cpNote.textContent = '🚩 พร้อมเกิดใหม่ที่จุดเซฟกลางด่าน (ไม่ต้องเริ่มใหม่!)';
+    if (btnRetryEl) btnRetryEl.textContent = '🚩 เกิดใหม่ที่จุดเซฟกลางด่าน';
+  } else {
+    if (cpNote) cpNote.textContent = '⚡ พร้อมเริ่มใหม่ที่จุดเริ่มต้นของด่านนี้ทันที';
+    if (btnRetryEl) btnRetryEl.textContent = '↻ เกิดใหม่ที่ต้นด่านนี้';
+  }
+  overlayGameOver.classList.remove('hidden');
+  bossHud.classList.add('hidden');
+}
+
+function respawnFromCheckpoint() {
+  AudioFX.init();
+  const cp = STATE.checkpoint || { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 };
+  overlayGameOver.classList.add('hidden');
+  overlayTitle.classList.add('hidden');
+  overlayVictory.classList.add('hidden');
+  player.hp = player.maxHp;
+  player.invulnTimer = 2.0;
+  player.vx = 0; player.vy = 0;
+  player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
+  STATE.starEnergy = Math.max(STATE.starEnergy, 35);
+
+  if (cp.mode === 'PLAY_BOSS' && cp.bossTheme) {
+    setupBossStage(cp.bossTheme);
+    return;
+  }
+  // Respawn directly at mid-stage checkpoint (or start of current stage) without restarting from Stage 1!
+  STATE.mode = cp.mode || 'PLAY_STAGE1';
+  player.x = cp.active ? cp.x : 0;
+  player.y = cp.active ? cp.y : 2.0;
+  heroMesh.visible = true;
+  // Clear active hazards near player
+  [lavaRocks, icicles, shockwaves, electricWaves].forEach(arr => {
+    while (arr.length) {
+      const it = arr.pop();
+      if (it && it.mesh) worldGroup.remove(it.mesh);
+    }
+  });
+  const themeMap = { PLAY_STAGE1: 'MUSHROOM', PLAY_STAGE2: 'WATER', PLAY_STAGE3: 'FIRE', PLAY_STAGE4: 'THUNDER', PLAY_STAGE5: 'ICE' };
+  AudioFX.bgmKey = null;
+  AudioFX.playBGM(themeMap[STATE.mode] || 'MUSHROOM', false);
+  spawnParticles3D(player.x, player.y + 0.8, 22, [0x34d399, 0xfde047, 0x38bdf8, 0xffffff], 2.5, 8, 0.6);
+  showTip(cp.active ? '🚩 เกิดใหม่ที่จุดเซฟกลางด่านแล้ว ลุยต่อเลย!' : '✨ เกิดใหม่ที่ต้นด่านนี้แล้ว ลุยเลย!', 2.5);
+  updateHUD();
+}
+
+function triggerFinale() {
+  STATE.mode = 'EXPLOSION_FINALE';
+  STATE.finaleTimer = 0;
+  addScoreAndCoins(1000);
+  AudioFX.stopBGM();
+  AudioFX.finale();
+  keys.left = false; keys.right = false;
+  bossHud.classList.add('hidden');
+  tipBanner.classList.add('hidden');
+  addShake(1.0, 0.55);
+  if (boss) {
+    boss.mesh.visible = false;
+    spawnParticles3D(boss.x, boss.y + 1.6, 85, [0xfde047, 0xf97316, 0xf43f5e, 0x38bdf8, 0xe879f9, 0xffffff], 4, 15, 1.4);
+  }
+  victoryScore.textContent = STATE.score;
+  updateHUD();
+}
+
+// --- Agile Jump & Combat Actions ---
+function isPlayableMode() {
+  return ['PLAY_STAGE1', 'PLAY_STAGE2', 'PLAY_STAGE3', 'PLAY_STAGE4', 'PLAY_STAGE5', 'PLAY_BOSS'].includes(STATE.mode);
+}
+
+function executeJump(isFirst) {
+  const isSpace = STATE.mode === 'PLAY_BOSS';
+  const jv = (isSpace ? 15.8 : 15.2) * (getCurrentChar().jumpMult || 1.0);
+  player.vy = isFirst ? jv : jv * 0.92;
+  player.onGround = false; player.coyoteTimer = 0; player.jumpBufferTimer = 0;
+  player.squashX = 0.78; player.squashY = 1.28;
+  if (isFirst) {
+    player.jumpsLeft = 1;
+    AudioFX.jump();
+    spawnParticles3D(player.x, player.y, 7, [0xfde047, 0xf97316, 0xffffff], 1.5, 4.5, 0.4);
+  } else {
+    player.jumpsLeft = 0;
+    AudioFX.doubleJump();
+    spawnParticles3D(player.x, player.y, 12, [0xfde047, 0xfb923c, 0xffffff], 2.5, 6.0, 0.5);
+  }
+}
+
+function doJump() {
+  if (!isPlayableMode()) return;
+  AudioFX.init();
+  if (player.onGround || player.coyoteTimer > 0) executeJump(true);
+  else if (player.jumpsLeft > 0) executeJump(false);
+  else player.jumpBufferTimer = 0.14;
+}
+
+function releaseJump() {
+  if (player.vy > 6.0) player.vy *= 0.56;
+}
+
+function doDash() {
+  if (!isPlayableMode() || player.dashCooldown > 0) return;
+  AudioFX.init();
+  player.dashTimer = 0.2; player.dashCooldown = 0.45;
+  player.vx = player.facing * 19.5 * (getCurrentChar().dashMult || 1.0); player.vy = 1.2;
+  player.squashX = 1.32; player.squashY = 0.78;
+  AudioFX.dash();
+  spawnParticles3D(player.x, player.y + 0.6, 14, [0xf97316, 0xfde047, 0xffffff], 2, 7, 0.45);
+}
+
+function doStarThrow() {
+  if (!isPlayableMode() || player.starCooldown > 0) return;
+  AudioFX.init();
+  const ch = getCurrentChar();
+  player.starCooldown = ch.cooldown;
+  AudioFX.starThrow();
+
+  if (ch.id === 'bomby') {
+    const mesh = createBombProjectileMesh(1.0);
+    mesh.position.set(player.x + player.facing * 0.75, player.y + 1.1, 0);
+    worldGroup.add(mesh);
+    projectiles.push({
+      kind: 'bomb', x: mesh.position.x, y: mesh.position.y,
+      vx: player.facing * 12.8, vy: 8.8, gravity: 24.0,
+      r: 0.52, splashRadius: 3.1, dmg: ch.dmg, life: 1.85,
+      superStar: false, pierce: false, mesh
+    });
+  } else if (ch.id === 'leafy') {
+    // Twin rapid spinning razor leaves with slight wave
+    [-0.9, 0.9].forEach((vyOff, idx) => {
+      const mesh = createLeafProjectileMesh(1.0);
+      mesh.position.set(player.x + player.facing * 0.7, player.y + 0.88 + idx * 0.12, 0);
+      worldGroup.add(mesh);
+      projectiles.push({
+        kind: 'leaf', x: mesh.position.x, y: mesh.position.y,
+        vx: player.facing * 17.2, vy: vyOff, wavePhase: idx * Math.PI,
+        r: 0.42, dmg: ch.dmg, life: 0.95,
+        superStar: false, pierce: false, mesh
+      });
+    });
+  } else if (ch.id === 'needle') {
+    const mesh = createNeedleProjectileMesh(player.facing, 1.0);
+    mesh.position.set(player.x + player.facing * 0.9, player.y + 0.88, 0);
+    worldGroup.add(mesh);
+    projectiles.push({
+      kind: 'needle', x: mesh.position.x, y: mesh.position.y,
+      vx: player.facing * 26.5, vy: 0,
+      r: 0.42, dmg: ch.dmg, life: 0.95,
+      superStar: false, pierce: true, hitIds: new Set(), mesh
+    });
+  } else {
+    const mesh = createStarMesh(0.36, 0xfde047);
+    mesh.position.set(player.x + player.facing * 0.8, player.y + 0.85, 0);
+    worldGroup.add(mesh);
+    projectiles.push({
+      kind: 'star', x: mesh.position.x, y: mesh.position.y,
+      vx: player.facing * 18.5, vy: 0,
+      r: 0.45, dmg: ch.dmg, life: 1.1,
+      superStar: false, pierce: false, mesh
+    });
+  }
+}
+
+function detonateBomb3D(bx, by, radius, dmg) {
+  AudioFX.explode();
+  addShake(0.28, 0.25);
+  spawnParticles3D(bx, by, 26, [0xf97316, 0xfde047, 0xef4444, 0xffffff], 3.5, 10.5, 0.65);
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const dx = e.x - bx, dy = (e.y + 0.55) - by;
+    if (dx * dx + dy * dy <= (radius + 0.6) * (radius + 0.6)) {
+      e.hp -= dmg;
+      if (e.hp <= 0) {
+        e.alive = false; e.mesh.visible = false;
+        addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+      }
+    }
+  }
+  for (let k = lavaRocks.length - 1; k >= 0; k--) {
+    const lr = lavaRocks[k];
+    if (lr.warnTimer > 0) continue;
+    const dx = lr.x - bx, dy = lr.y - by;
+    if (dx * dx + dy * dy <= (radius + lr.r) * (radius + lr.r)) {
+      worldGroup.remove(lr.mesh); lavaRocks.splice(k, 1);
+      addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+    }
+  }
+  for (let k = icicles.length - 1; k >= 0; k--) {
+    const ic = icicles[k];
+    if (ic.warnTimer > 0) continue;
+    const dx = ic.x - bx, dy = ic.y - by;
+    if (dx * dx + dy * dy <= (radius + ic.r) * (radius + ic.r)) {
+      worldGroup.remove(ic.mesh); icicles.splice(k, 1);
+      AudioFX.iceShatter();
+      addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+    }
+  }
+  if (boss && STATE.mode === 'PLAY_BOSS' && boss.state !== 'DEFEATED') {
+    const dx = boss.x - bx, dy = (boss.y + boss.h * 0.5) - by;
+    if (dx * dx + dy * dy <= (radius + 1.8) * (radius + 1.8)) {
+      damageBoss(dmg, bx, by);
+    }
+  }
+  updateHUD();
+}
+
+function doStarlightBurst() {
+  if (!isPlayableMode()) return;
+  if (STATE.starEnergy < 100) {
+    showTip('เก็บดาวให้เกจ ★ BURST เต็ม 100% ก่อนใช้ท่าไม้ตาย!', 2.0);
+    return;
+  }
+  AudioFX.init();
+  const ch = getCurrentChar();
+  STATE.starEnergy = 0;
+  player.burstTimer = 0.7;
+  player.invulnTimer = Math.max(player.invulnTimer, 1.0);
+  AudioFX.burst();
+  addShake(0.35, 0.35);
+  spawnParticles3D(player.x, player.y + 0.8, 30, [0xfde047, 0xf472b6, 0x38bdf8, 0xffffff], 4, 11, 0.75);
+
+  if (ch.id === 'bomby') {
+    // Mega Bomb Volley
+    [9.5, 13.5, 17.5].forEach((vxMag, idx) => {
+      const mesh = createBombProjectileMesh(1.45);
+      mesh.position.set(player.x, player.y + 1.2, 0);
+      worldGroup.add(mesh);
+      projectiles.push({
+        kind: 'bomb', x: player.x, y: player.y + 1.2,
+        vx: player.facing * vxMag, vy: 8.5 + idx * 2.0, gravity: 22.0,
+        r: 0.7, splashRadius: 4.2, dmg: 5.5, life: 2.0,
+        superStar: true, pierce: false, mesh
+      });
+    });
+  } else if (ch.id === 'leafy') {
+    // 7-Leaf Razor Storm
+    for (let i = -3; i <= 3; i++) {
+      const mesh = createLeafProjectileMesh(1.45);
+      mesh.position.set(player.x, player.y + 0.9, 0);
+      worldGroup.add(mesh);
+      projectiles.push({
+        kind: 'leaf', x: player.x, y: player.y + 0.9,
+        vx: player.facing * 20.5, vy: i * 2.1, wavePhase: i,
+        r: 0.65, dmg: 2.4, life: 1.35,
+        superStar: true, pierce: true, hitIds: new Set(), mesh
+      });
+    }
+  } else if (ch.id === 'needle') {
+    // 5-Needle Supersonic Piercing Barrage
+    for (let i = -2; i <= 2; i++) {
+      const mesh = createNeedleProjectileMesh(player.facing, 1.35);
+      mesh.position.set(player.x + player.facing * 0.6, player.y + 0.9 + i * 0.25, 0);
+      worldGroup.add(mesh);
+      projectiles.push({
+        kind: 'needle', x: mesh.position.x, y: mesh.position.y,
+        vx: player.facing * 30.0, vy: i * 1.1,
+        r: 0.6, dmg: 3.5, life: 1.2,
+        superStar: true, pierce: true, hitIds: new Set(), mesh
+      });
+    }
+  } else {
+    for (let i = -1; i <= 1; i++) {
+      const mesh = createStarMesh(0.65, 0xf472b6);
+      mesh.position.set(player.x, player.y + 0.85, 0);
+      worldGroup.add(mesh);
+      projectiles.push({ kind: 'star', x: player.x, y: player.y + 0.85, vx: player.facing * 20, vy: i * 3.0, r: 0.75, dmg: 4, life: 1.35, superStar: true, pierce: false, mesh });
+    }
+  }
+  updateHUD();
+}
+
+function damagePlayer(amt = 1) {
+  if (player.invulnTimer > 0 || player.burstTimer > 0) return;
+  player.hp = Math.max(0, player.hp - amt);
+  player.invulnTimer = 1.25;
+  player.vy = 9.0; player.vx = -player.facing * 6.5;
+  AudioFX.hurt(); addShake(0.25, 0.3);
+  spawnParticles3D(player.x, player.y + 0.7, 15, [0xf43f5e, 0xf97316, 0xffffff], 2, 7, 0.5);
+  updateHUD();
+  if (player.hp <= 0) triggerGameOver();
+}
+
+function damageBoss(dmg, hx, hy) {
+  if (!boss || STATE.mode !== 'PLAY_BOSS' || boss.state === 'DEFEATED') return;
+  boss.hp = Math.max(0, boss.hp - dmg);
+  boss.hurtTimer = 0.16;
+  addScoreAndCoins(dmg * 50);
+  STATE.starEnergy = Math.min(100, STATE.starEnergy + dmg * 6);
+  AudioFX.hit(); addShake(0.18, 0.25);
+  spawnParticles3D(hx, hy, 16, [0xfde047, 0xe879f9, 0xf97316, 0xffffff], 3, 9, 0.55);
+  updateHUD();
+  if (boss.hp <= 0) {
+    if (boss.theme === 'ICE') {
+      triggerFinale();
+    } else {
+      boss.state = 'DEFEATED';
+      boss.mesh.visible = false;
+      STATE.bossClearTimer = 1.25;
+      addScoreAndCoins(500);
+      player.hp = Math.min(player.maxHp, player.hp + 1);
+      AudioFX.portal(); addShake(0.4, 0.4);
+      spawnParticles3D(boss.x, boss.y + 1.6, 55, [0xfde047, 0xf97316, 0x38bdf8, 0xf472b6, 0xffffff], 4, 13, 1.1);
+      showTip('🎉 ชนะบอสแล้ว! กำลังเปิดประตูมิติสู่โลกถัดไป...', 2.0);
+      updateHUD();
+    }
+  }
+}
+
+function updateHUD() {
+  let html = '';
+  for (let i = 0; i < player.maxHp; i++) {
+    html += i < player.hp ? '<span class="text-rose-500 drop-shadow">♥</span>' : '<span class="text-slate-700">♥</span>';
+  }
+  hudHearts.innerHTML = html;
+  hudScore.textContent = STATE.score;
+  if (titleWalletEl) titleWalletEl.textContent = shopData.coins;
+  if (shopWalletEl) shopWalletEl.textContent = shopData.coins;
+  const pct = Math.round(STATE.starEnergy);
+  hudStarBar.style.width = pct + '%';
+  if (hudStarBarMobile) hudStarBarMobile.style.width = pct + '%';
+  btnBurst.classList.toggle('burst-ready', pct >= 100);
+
+  if (boss && STATE.mode === 'PLAY_BOSS') {
+    const bp = Math.max(0, Math.round((boss.hp / boss.maxHp) * 100));
+    bossHpFill.style.width = bp + '%';
+    bossHpText.textContent = bp + '%';
+  }
+}
+
+// --- Main Update Loop ---
+function update(dt) {
+  STATE.time += dt;
+  if (STATE.shakeTime > 0) STATE.shakeTime = Math.max(0, STATE.shakeTime - dt);
+  if (STATE.tipTimer > 0) { STATE.tipTimer -= dt; if (STATE.tipTimer <= 0) tipBanner.classList.add('hidden'); }
+  if (STATE.lightningFlash > 0) {
+    STATE.lightningFlash = Math.max(0, STATE.lightningFlash - dt * 4);
+    if (STATE.lightningFlash <= 0) lightningFlashEl.classList.add('hidden');
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    p.vy -= 14 * dt;
+    p.mesh.rotation.x += 6 * dt; p.mesh.rotation.y += 6 * dt;
+    p.life -= dt;
+    p.mesh.scale.setScalar(Math.max(0.01, p.life / p.maxLife));
+    if (p.life <= 0) { worldGroup.remove(p.mesh); particles.splice(i, 1); }
+  }
+
+  // Pause game simulation while Shop modal is open
+  if (!overlayShop.classList.contains('hidden')) return;
+
+  // Hero idle animation (per character)
+  const ud = heroMesh.userData;
+  if (ud.star) {
+    ud.star.rotation.y += dt * 3.5;
+    ud.star.position.y = 1.96 + Math.sin(STATE.time * 6) * 0.14;
+  }
+  if (ud.tips) {
+    ud.tips.forEach((tip, i) => { tip.scale.y = 1 + Math.sin(STATE.time * 16 + i * 1.4) * 0.16; });
+  }
+  if (ud.spark) {
+    const spScale = 0.85 + Math.sin(STATE.time * 24) * 0.3;
+    ud.spark.scale.setScalar(spScale);
+  }
+  if (ud.leafBody) {
+    ud.leafBody.rotation.z = Math.sin(STATE.time * 5) * 0.06;
+  }
+  if (ud.spike) {
+    ud.spike.scale.y = 1 + Math.sin(STATE.time * 10) * 0.05;
+  }
+
+  // Portal Warp
+  if (STATE.mode === 'PORTAL_WARP') {
+    STATE.warpTimer += dt;
+    heroMesh.rotation.y += dt * 14;
+    heroMesh.position.y += dt * 1.4;
+    const focusX = portal ? portal.x : 0;
+    const focusY = portal ? portal.y : 2;
+    camera.position.x += (focusX - camera.position.x) * Math.min(1, dt * 6);
+    camera.position.z = (16.5 * portraitZoom) - Math.sin(Math.min(1, STATE.warpTimer / 1.4) * Math.PI) * 8.5;
+    camera.lookAt(focusX, focusY, 0);
+    if (STATE.warpTimer >= 1.45) {
+      warpOverlay.classList.add('hidden');
+      heroMesh.rotation.y = 0;
+      if (STATE.nextStage === 'BOSS_MUSHROOM') setupBossStage('MUSHROOM');
+      else if (STATE.nextStage === 'STAGE2') setupStage2();
+      else if (STATE.nextStage === 'BOSS_WATER') setupBossStage('WATER');
+      else if (STATE.nextStage === 'STAGE3') setupStage3();
+      else if (STATE.nextStage === 'BOSS_FIRE') setupBossStage('FIRE');
+      else if (STATE.nextStage === 'STAGE4') setupStage4();
+      else if (STATE.nextStage === 'BOSS_THUNDER') setupBossStage('THUNDER');
+      else if (STATE.nextStage === 'STAGE5') setupStage5();
+      else setupBossStage('ICE');
+    }
+    return;
+  }
+
+  // Victory Finale
+  if (STATE.mode === 'EXPLOSION_FINALE') {
+    STATE.finaleTimer += dt;
+    if (STATE.finaleTimer < 1.0 && Math.random() < 0.5 && boss) {
+      spawnParticles3D(boss.x + (Math.random() - 0.5) * 3, boss.y + 1.5 + (Math.random() - 0.5) * 2, 8, [0xfde047, 0xf97316, 0xf472b6, 0x38bdf8], 3, 11, 1.0);
+    }
+    if (STATE.finaleTimer >= 1.1 && overlayVictory.classList.contains('hidden')) {
+      overlayVictory.classList.remove('hidden');
+      victoryTitleBox.classList.remove('float-title-anim');
+      void victoryTitleBox.offsetWidth;
+      victoryTitleBox.classList.add('float-title-anim');
+    }
+    camera.position.x += (0 - camera.position.x) * dt * 2;
+    camera.position.y += (6.5 - camera.position.y) * dt * 1.5;
+    camera.lookAt(0, 3.5, 0);
+    return;
+  }
+
+  if (!isPlayableMode()) {
+    camera.position.set(2 + Math.sin(STATE.time * 0.5) * 1.8, 4.4 + portraitYOffset, 15.8 * portraitZoom);
+    camera.lookAt(3.5, 2.0 + portraitYOffset * 0.6, 0);
+    return;
+  }
+
+  // Player timers
+  if (player.dashCooldown > 0) player.dashCooldown -= dt;
+  if (player.starCooldown > 0) player.starCooldown -= dt;
+  if (player.invulnTimer > 0) player.invulnTimer -= dt;
+  if (player.burstTimer > 0) player.burstTimer -= dt;
+  if (player.coyoteTimer > 0) player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+  if (player.jumpBufferTimer > 0) player.jumpBufferTimer = Math.max(0, player.jumpBufferTimer - dt);
+  if (STATE.geyserSfxCd > 0) STATE.geyserSfxCd -= dt;
+  player.squashX += (1 - player.squashX) * Math.min(1, dt * 12);
+  player.squashY += (1 - player.squashY) * Math.min(1, dt * 12);
+
+  const isSpace = STATE.mode === 'PLAY_BOSS';
+  const isWater = STATE.mode === 'PLAY_STAGE2' || (isSpace && STATE.bossTheme === 'WATER');
+  const isFire = STATE.mode === 'PLAY_STAGE3' || (isSpace && STATE.bossTheme === 'FIRE');
+  const isThunder = STATE.mode === 'PLAY_STAGE4' || (isSpace && STATE.bossTheme === 'THUNDER');
+  const isIce = STATE.mode === 'PLAY_STAGE5' || (isSpace && STATE.bossTheme === 'ICE');
+
+  const curChar = getCurrentChar();
+  const gravity = (isSpace ? 27.5 : (isWater ? 32.0 : 37.0)) * (curChar.gravMult || 1.0);
+  const moveSpeed = curChar.moveSpeed || 10.6;
+
+  if (player.dashTimer > 0) {
+    player.dashTimer -= dt;
+    spawnParticles3D(player.x, player.y + 0.6, 2, [0xf97316, 0xfde047], 1, 3, 0.28);
+  } else {
+    const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const accel = (isIce && player.onGround) ? 5.0 : (player.onGround ? 22 : 16);
+    if (dir !== 0) {
+      player.facing = dir;
+      // Slippery ice skid sparks when reversing direction fast
+      if (isIce && player.onGround && Math.sign(player.vx) !== 0 && Math.sign(player.vx) !== dir && Math.abs(player.vx) > 3.2 && Math.random() < 0.45) {
+        spawnParticles3D(player.x, player.y + 0.1, 2, [0xe0f2fe, 0x7dd3fc, 0xffffff], 1, 3.2, 0.25);
+      }
+      player.vx += (dir * moveSpeed - player.vx) * Math.min(1, dt * accel);
+    } else {
+      const friction = (isIce && player.onGround) ? 0.18 : (player.onGround ? 0.0002 : 0.004);
+      player.vx *= Math.pow(friction, dt);
+    }
+    player.vy -= gravity * dt;
+  }
+
+  // Horizontal movement
+  player.x += player.vx * dt;
+  const minX = isSpace ? -12.0 : -2.5;
+  const maxX = isSpace ? 12.0 : STATE.worldMaxX;
+  if (player.x < minX) player.x = minX;
+  if (player.x > maxX) player.x = maxX;
+
+  // Vertical landing
+  const prevY = player.y;
+  player.y += player.vy * dt;
+  player.onGround = false;
+
+  for (const p of platforms) {
+    if (player.x + 0.48 > p.x && player.x - 0.48 < p.x + p.w) {
+      if (player.vy <= 0 && prevY >= p.y - 0.3 && player.y <= p.y) {
+        player.y = p.y;
+        if (player.vy < -6) { player.squashX = 1.22; player.squashY = 0.8; }
+        player.vy = 0; player.onGround = true; player.coyoteTimer = 0.13; player.jumpsLeft = 2;
+        if (player.jumpBufferTimer > 0) executeJump(true);
+      }
+    }
+  }
+
+  // Fall into pit
+  if (player.y < -8) {
+    damagePlayer(1);
+    if (player.hp > 0) {
+      player.x = Math.max(0, player.x - 5.5);
+      player.y = 6.5; player.vx = 0; player.vy = 0;
+    }
+  }
+
+  // Sync 3D Hero Mesh
+  heroMesh.position.set(player.x, player.y, 0);
+  const targetRotY = player.facing === 1 ? 0.35 : Math.PI - 0.35;
+  heroMesh.rotation.y += (targetRotY - heroMesh.rotation.y) * Math.min(1, dt * 16);
+  heroMesh.scale.set(player.squashX, player.squashY, player.squashX);
+  heroMesh.visible = !(player.invulnTimer > 0 && Math.floor(STATE.time * 16) % 2 === 0);
+
+  // Springs
+  for (const sp of springs) {
+    if (sp.bounce > 0) sp.bounce = Math.max(0, sp.bounce - dt * 5);
+    sp.mesh.scale.y = 1 + sp.bounce * 0.7;
+    if (Math.abs(player.x - (sp.x + sp.w / 2)) < 0.95 && player.y <= sp.y + 0.3 && player.y >= sp.y - 0.6 && player.vy <= 0) {
+      player.vy = 20.5; player.jumpsLeft = 1; sp.bounce = 1;
+      AudioFX.spring();
+      spawnParticles3D(sp.x + sp.w / 2, sp.y, 10, [0xfde047, 0x38bdf8, 0xffffff], 2, 6, 0.45);
+    }
+  }
+
+  // 3D Directional Water Geysers (Stage 2 & Water Boss)
+  if (isWater) {
+    for (const g of geysers) {
+      g.rings.forEach((rm, idx) => {
+        const prog = ((STATE.time * 1.8 + idx * 0.33 + g.phase) % 1);
+        if (g.dir === 'up') rm.position.set(g.x + g.w / 2, g.y + prog * g.h, 0);
+        else if (g.dir === 'right') rm.position.set(g.x + prog * g.w, g.y + g.h / 2, 0);
+        else rm.position.set(g.x + (1 - prog) * g.w, g.y + g.h / 2, 0);
+      });
+      if (player.x + 0.5 > g.x && player.x - 0.5 < g.x + g.w && player.y + 1.1 > g.y && player.y < g.y + g.h) {
+        if (g.dir === 'up') {
+          player.vy = Math.max(player.vy, g.power);
+          player.jumpsLeft = 2; player.squashX = 0.82; player.squashY = 1.24;
+        } else if (g.dir === 'right') {
+          player.vx = Math.max(player.vx, g.power);
+          player.vy = Math.max(player.vy, 4.2);
+          player.facing = 1; player.jumpsLeft = 2;
+        } else {
+          player.vx = Math.min(player.vx, -g.power);
+          player.vy = Math.max(player.vy, 4.6);
+          player.facing = -1; player.jumpsLeft = 2;
+        }
+        if (STATE.geyserSfxCd <= 0) { AudioFX.geyser(); STATE.geyserSfxCd = 0.28; }
+        if (Math.random() < 0.5) spawnParticles3D(player.x, player.y + 0.5, 2, [0x67e8f9, 0x38bdf8, 0xffffff], 2, 6, 0.35);
+      }
+    }
+  }
+
+  // 3D Falling Lava Rocks (Stage 3 & Fire Boss)
+  if (isFire) {
+    if (STATE.mode === 'PLAY_STAGE3') {
+      STATE.lavaSpawnTimer -= dt;
+      if (STATE.lavaSpawnTimer <= 0) {
+        STATE.lavaSpawnTimer = 0.85 + Math.random() * 0.45;
+        const rx = Math.max(3, Math.min(108, player.x + (Math.random() * 18 - 5)));
+        spawnLavaRock3D(rx, 0.58);
+      }
+    }
+    for (let i = lavaRocks.length - 1; i >= 0; i--) {
+      const lr = lavaRocks[i];
+      if (lr.warnTimer > 0) {
+        lr.warnTimer -= dt;
+        lr.beam.material.opacity = 0.22 + 0.22 * Math.sin(STATE.time * 24);
+        if (lr.warnTimer <= 0) {
+          worldGroup.remove(lr.beam);
+          lr.mesh.visible = true;
+        }
+        continue;
+      }
+      lr.y += lr.vy * dt;
+      lr.mesh.position.y = lr.y;
+      lr.mesh.rotation.x += dt * 4; lr.mesh.rotation.z += dt * 4;
+
+      if (Math.abs(player.x - lr.x) < 1.05 && Math.abs((player.y + 0.7) - lr.y) < 1.05) {
+        damagePlayer(1);
+        spawnParticles3D(lr.x, lr.y, 14, [0xef4444, 0xf97316, 0xfde047], 3, 8, 0.5);
+        worldGroup.remove(lr.mesh); lavaRocks.splice(i, 1);
+        continue;
+      }
+      let hitGround = lr.y <= 0.1;
+      if (!hitGround) {
+        for (const p of platforms) {
+          if (lr.x > p.x && lr.x < p.x + p.w && lr.y - lr.r <= p.y && lr.y > p.y - 0.8) { hitGround = true; break; }
+        }
+      }
+      if (hitGround) {
+        AudioFX.lavaDrop(); addShake(0.1, 0.15);
+        spawnParticles3D(lr.x, lr.y, 12, [0xef4444, 0xf97316, 0xfde047], 2, 7, 0.45);
+        worldGroup.remove(lr.mesh); lavaRocks.splice(i, 1);
+      }
+    }
+  }
+
+  // 3D Lightning Strikes & Ground Electric Waves (Stage 4 & Thunder Boss)
+  if (isThunder) {
+    if (STATE.mode === 'PLAY_STAGE4') {
+      STATE.lightningTimer -= dt;
+      if (STATE.lightningTimer <= 0) {
+        STATE.lightningTimer = 1.65 + Math.random() * 0.65;
+        const sx = Math.max(4, Math.min(108, player.x + (Math.random() * 14 - 4)));
+        spawnLightning3D(sx, 0.78);
+      }
+    }
+    for (let i = lightningStrikes.length - 1; i >= 0; i--) {
+      const ls = lightningStrikes[i];
+      if (ls.warnTimer > 0) {
+        ls.warnTimer -= dt;
+        ls.beam.material.opacity = 0.2 + 0.25 * Math.sin(STATE.time * 28);
+        ls.ring.scale.setScalar(1 + Math.sin(STATE.time * 20) * 0.15);
+        continue;
+      }
+      if (!ls.triggered) {
+        ls.triggered = true;
+        worldGroup.remove(ls.beam); worldGroup.remove(ls.ring);
+        ls.boltGroup.visible = true;
+        STATE.lightningFlash = 0.8;
+        lightningFlashEl.classList.remove('hidden');
+        AudioFX.thunder(); addShake(0.24, 0.3);
+        spawnParticles3D(ls.x, 0.3, 18, [0x38bdf8, 0xfde047, 0xffffff], 3, 9, 0.55);
+        if (Math.abs(player.x - ls.x) < 1.1) damagePlayer(1);
+        spawnElectricWaves3D(ls.x);
+      }
+      ls.strikeTimer -= dt;
+      if (ls.strikeTimer <= 0) {
+        worldGroup.remove(ls.boltGroup);
+        lightningStrikes.splice(i, 1);
+      }
+    }
+    for (let i = electricWaves.length - 1; i >= 0; i--) {
+      const ew = electricWaves[i];
+      ew.x += ew.vx * dt;
+      ew.life -= dt;
+      ew.mesh.position.x = ew.x;
+      ew.mesh.rotation.y += dt * 12;
+      if (Math.abs(player.x - ew.x) < 0.9 && player.y < 0.95) damagePlayer(1);
+      if (ew.life <= 0 || ew.x < -16 || ew.x > 125) {
+        worldGroup.remove(ew.mesh); electricWaves.splice(i, 1);
+      }
+    }
+  }
+
+  // Coins
+  for (const c of coins) {
+    if (c.taken) {
+      if (c.respawn !== undefined) {
+        c.respawn -= dt;
+        if (c.respawn <= 0) { c.taken = false; c.mesh.visible = true; }
+      }
+      continue;
+    }
+    c.mesh.rotation.y += dt * 3.0;
+    c.mesh.position.y = c.y + Math.sin(STATE.time * 4 + c.phase) * 0.18;
+    const dx = player.x - c.x, dy = (player.y + 0.7) - c.y;
+    if (dx * dx + dy * dy < 1.25 * 1.25) {
+      c.taken = true; c.mesh.visible = false;
+      if (c.respawn !== undefined) c.respawn = 6.5;
+      addScoreAndCoins(100); STATE.starEnergy = Math.min(100, STATE.starEnergy + 15);
+      AudioFX.coin();
+      spawnParticles3D(c.x, c.y, 8, [0xfde047, 0xfbbf24, 0xffffff], 2, 5.5, 0.4);
+      updateHUD();
+    }
+  }
+
+  // Projectiles (Star, Bomb AOE, Razor Leaf, Piercing Needle)
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const pr = projectiles[i];
+    if (pr.kind === 'bomb') {
+      pr.vy -= (pr.gravity || 24.0) * dt;
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.mesh.rotation.z -= dt * 8;
+    } else if (pr.kind === 'leaf') {
+      pr.x += pr.vx * dt;
+      pr.y += (pr.vy + Math.sin(STATE.time * 16 + (pr.wavePhase || 0)) * 2.8) * dt;
+      pr.mesh.rotation.z -= dt * 18;
+      pr.mesh.rotation.x += dt * 10;
+    } else if (pr.kind === 'needle') {
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+    } else {
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.mesh.rotation.z -= dt * 12;
+    }
+    pr.life -= dt;
+    pr.mesh.position.set(pr.x, pr.y, 0);
+
+    let hit = false;
+    // Bomb detonates on ground impact too
+    if (pr.kind === 'bomb' && pr.y <= 0.35) {
+      detonateBomb3D(pr.x, 0.45, pr.splashRadius || 3.1, pr.dmg);
+      hit = true;
+    }
+
+    if (!hit) {
+      for (let ei = 0; ei < enemies.length; ei++) {
+        const e = enemies[ei];
+        if (!e.alive) continue;
+        if (pr.hitIds && pr.hitIds.has(ei)) continue;
+        if (Math.abs(pr.x - e.x) < 0.9 + pr.r && Math.abs(pr.y - (e.y + 0.55)) < 0.8 + pr.r) {
+          if (pr.kind === 'bomb') {
+            detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+            hit = true;
+            break;
+          }
+          e.hp -= pr.dmg; AudioFX.hit();
+          spawnParticles3D(pr.x, pr.y, 8, pr.kind === 'leaf' ? [0x4ade80, 0xbef264] : (pr.kind === 'needle' ? [0xe2e8f0, 0x38bdf8] : [0xfde047, 0xa855f7]), 2, 6, 0.4);
+          if (e.hp <= 0) {
+            e.alive = false; e.mesh.visible = false;
+            addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+            updateHUD();
+          }
+          if (pr.pierce && pr.hitIds) {
+            pr.hitIds.add(ei);
+          } else if (!pr.superStar) {
+            hit = true;
+            break;
+          }
+        }
+      }
+    }
+    // Smash falling icicles!
+    if (!hit && isIce) {
+      for (let k = icicles.length - 1; k >= 0; k--) {
+        const ic = icicles[k];
+        if (ic.warnTimer > 0) continue;
+        if (Math.abs(pr.x - ic.x) < ic.r + pr.r + 0.3 && Math.abs(pr.y - ic.y) < ic.r + pr.r + 0.45) {
+          if (pr.kind === 'bomb') {
+            detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+            hit = true;
+            break;
+          }
+          worldGroup.remove(ic.mesh); icicles.splice(k, 1);
+          addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+          AudioFX.iceShatter(); spawnParticles3D(ic.x, ic.y, 12, [0xe0f2fe, 0x38bdf8, 0xffffff], 2, 7.5, 0.45);
+          updateHUD();
+          if (!pr.superStar && !pr.pierce) { hit = true; break; }
+        }
+      }
+    }
+    // Smash falling lava rocks!
+    if (!hit && isFire) {
+      for (let k = lavaRocks.length - 1; k >= 0; k--) {
+        const lr = lavaRocks[k];
+        if (lr.warnTimer > 0) continue;
+        if (Math.abs(pr.x - lr.x) < lr.r + pr.r + 0.3 && Math.abs(pr.y - lr.y) < lr.r + pr.r + 0.3) {
+          if (pr.kind === 'bomb') {
+            detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+            hit = true;
+            break;
+          }
+          worldGroup.remove(lr.mesh); lavaRocks.splice(k, 1);
+          addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+          AudioFX.hit(); spawnParticles3D(lr.x, lr.y, 12, [0xfde047, 0xf97316], 2, 7, 0.4);
+          updateHUD();
+          if (!pr.superStar && !pr.pierce) { hit = true; break; }
+        }
+      }
+    }
+    if (!hit && boss && STATE.mode === 'PLAY_BOSS' && boss.state !== 'DEFEATED') {
+      if (Math.abs(pr.x - boss.x) < 1.5 + pr.r && pr.y > boss.y && pr.y < boss.y + boss.h + pr.r) {
+        if (pr.kind === 'bomb') {
+          detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+        } else {
+          damageBoss(pr.dmg, pr.x, pr.y);
+        }
+        hit = true;
+      }
+    }
+    if (!hit && pr.life <= 0 && pr.kind === 'bomb') {
+      detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+      hit = true;
+    }
+    if (hit || pr.life <= 0) { worldGroup.remove(pr.mesh); projectiles.splice(i, 1); }
+  }
+
+  // Enemies
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    e.x += e.vx * dt;
+    if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+    if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+    e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * 6 + e.x)) * 0.14, 0);
+
+    if (Math.abs(player.x - e.x) < 1.0 && Math.abs((player.y + 0.6) - (e.y + 0.55)) < 0.95) {
+      if (player.dashTimer > 0 || player.burstTimer > 0 || (player.vy < -2 && player.y > e.y + 0.45)) {
+        e.alive = false; e.mesh.visible = false;
+        player.vy = 11.5; player.jumpsLeft = 2;
+        addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+        AudioFX.hit(); spawnParticles3D(e.x, e.y + 0.6, 16, [0xa855f7, 0xfde047, 0xf97316], 3, 7.5, 0.5);
+        updateHUD();
+      } else damagePlayer(1);
+    }
+  }
+
+  // Mid-Stage Checkpoint Beacon check & animation
+  if (checkpoint && !isSpace) {
+    checkpoint.beacon.rotation.y += dt * (checkpoint.activated ? 4.5 : 2.0);
+    checkpoint.ring.rotation.z += dt * (checkpoint.activated ? 3.5 : 1.4);
+    checkpoint.beacon.position.y = 4.25 + Math.sin(STATE.time * 4.5) * 0.16;
+    if (!checkpoint.activated && Math.abs(player.x - checkpoint.x) < 1.65 && Math.abs(player.y - checkpoint.y) < 3.5) {
+      checkpoint.activated = true;
+      checkpoint.flagMat.color.setHex(0x10b981);
+      checkpoint.flagMat.emissive.setHex(0x34d399);
+      checkpoint.beaconMat.color.setHex(0xfde047);
+      checkpoint.beaconMat.emissive.setHex(0xf59e0b);
+      checkpoint.ring.material.color.setHex(0xfde047);
+      STATE.checkpoint = { active: true, mode: STATE.mode, bossTheme: null, x: checkpoint.x, y: checkpoint.y + 1.8 };
+      player.hp = Math.min(player.maxHp, player.hp + 1);
+      AudioFX.portal();
+      spawnParticles3D(checkpoint.x, checkpoint.y + 2.6, 32, [0xfde047, 0x34d399, 0xf472b6, 0x38bdf8, 0xffffff], 3.5, 10, 0.85);
+      showTip('🚩 บันทึกจุดเซฟกลางด่านแล้ว! (+1 ♥) ตายแล้วเกิดใหม่ที่นี่ได้เลย', 3.6);
+      updateHUD();
+    }
+  }
+
+  // Portal check -> Every Adventure Stage warps to its Themed 3D Boss!
+  if (portal && !isSpace) {
+    portal.rings.forEach((r, idx) => {
+      r.rotation.z += dt * (2.0 + idx * 0.45) * (idx % 2 === 0 ? 1 : -1);
+      r.rotation.x = Math.sin(STATE.time * 2 + idx) * 0.35;
+    });
+    const dx = player.x - portal.x, dy = (player.y + 0.7) - portal.y;
+    if (dx * dx + dy * dy < 2.2 * 2.2) {
+      if (STATE.mode === 'PLAY_STAGE1') { STATE.nextStage = 'BOSS_MUSHROOM'; warpText.textContent = '👑 ทะลุมิติสู่บอสโลกทุ่งเห็ด 3D! 👑'; }
+      else if (STATE.mode === 'PLAY_STAGE2') { STATE.nextStage = 'BOSS_WATER'; warpText.textContent = '🌊 ทะลุมิติสู่บอสโลกแห่งน้ำ 3D! 🌊'; }
+      else if (STATE.mode === 'PLAY_STAGE3') { STATE.nextStage = 'BOSS_FIRE'; warpText.textContent = '🌋 ทะลุมิติสู่บอสโลกแห่งไฟ 3D! 🌋'; }
+      else if (STATE.mode === 'PLAY_STAGE4') { STATE.nextStage = 'BOSS_THUNDER'; warpText.textContent = '⚡ ทะลุมิติสู่บอสโลกสายฟ้า 3D! ⚡'; }
+      else { STATE.nextStage = 'BOSS_ICE'; warpText.textContent = '❄️ ทะลุมิติสู่บอสใหญ่จักรพรรดิน้ำแข็ง 3D! ❄️'; }
+      STATE.mode = 'PORTAL_WARP'; STATE.warpTimer = 0; addScoreAndCoins(300);
+      AudioFX.portal(); warpOverlay.classList.remove('hidden'); updateHUD();
+      return;
+    }
+  }
+
+  // Ice World: Ambient Snowflakes & Falling Icicles!
+  if (isIce) {
+    for (const sf of snowFlakes) {
+      sf.y -= sf.spd * dt;
+      sf.mesh.position.x = sf.x + Math.sin(STATE.time * 2.2 + sf.drift) * 0.6;
+      sf.mesh.position.y = sf.y;
+      sf.mesh.rotation.y += dt * 2.5;
+      if (sf.y < -1) sf.y = 14;
+    }
+    if (STATE.mode === 'PLAY_STAGE5') {
+      STATE.icicleTimer = (STATE.icicleTimer || 1.0) - dt;
+      if (STATE.icicleTimer <= 0) {
+        STATE.icicleTimer = 1.05 + Math.random() * 0.55;
+        const ix = Math.max(2, Math.min(STATE.worldMaxX - 3, player.x + 2.0 + (Math.random() - 0.35) * 11.0));
+        spawnIcicle3D(ix, 0.72);
+      }
+    }
+  }
+  for (let i = icicles.length - 1; i >= 0; i--) {
+    const ic = icicles[i];
+    if (ic.warnTimer > 0) {
+      ic.warnTimer -= dt;
+      ic.mesh.position.x = ic.x + Math.sin(STATE.time * 48) * 0.08;
+      ic.warnRing.scale.setScalar(1 + Math.sin(STATE.time * 22) * 0.25);
+      if (ic.warnTimer <= 0) {
+        ic.warnRing.visible = false;
+        ic.vy = -21.5;
+      }
+    } else {
+      ic.vy -= 14.0 * dt;
+      ic.y += ic.vy * dt;
+      ic.mesh.position.set(ic.x, ic.y, 0);
+      ic.mesh.rotation.y += dt * 5;
+      // Hit player
+      if (Math.abs(player.x - ic.x) < 0.75 && Math.abs((player.y + 0.7) - ic.y) < 1.05) {
+        damagePlayer(1);
+        AudioFX.iceShatter();
+        spawnParticles3D(ic.x, ic.y, 16, [0xe0f2fe, 0x38bdf8, 0xffffff], 2.5, 8, 0.5);
+        worldGroup.remove(ic.mesh); icicles.splice(i, 1);
+        continue;
+      }
+      // Shatter on ground
+      if (ic.y <= 0.6) {
+        AudioFX.iceShatter();
+        spawnParticles3D(ic.x, 0.4, 14, [0xe0f2fe, 0x7dd3fc, 0xffffff], 2, 7.2, 0.45);
+        worldGroup.remove(ic.mesh); icicles.splice(i, 1);
+      }
+    }
+  }
+
+  // Themed 3D Boss AI (delegated to game-worlds.js)
+  updateBossAI(dt);
+
+  // Boss Shockwaves
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const sw = shockwaves[i];
+    sw.x += sw.vx * dt; sw.life -= dt; sw.mesh.position.x = sw.x;
+    if (Math.abs(player.x - sw.x) < 1.0 && player.y < 1.0) damagePlayer(1);
+    if (sw.life <= 0 || Math.abs(sw.x) > 15) { worldGroup.remove(sw.mesh); shockwaves.splice(i, 1); }
+  }
+
+  // Boss Spores / Hydro Orbs / Fireballs / Plasma / Frost Shards
+  for (let i = meteors.length - 1; i >= 0; i--) {
+    const mt = meteors[i];
+    if (mt.vx) mt.x += mt.vx * dt;
+    if (mt.gravity) mt.vy -= mt.gravity * dt;
+    mt.y += mt.vy * dt;
+    mt.mesh.position.set(mt.x, mt.y, 0);
+    mt.mesh.rotation.z += dt * 6;
+    const dx = player.x - mt.x, dy = (player.y + 0.7) - mt.y;
+    if (dx * dx + dy * dy < 1.08 * 1.08) { damagePlayer(1); worldGroup.remove(mt.mesh); meteors.splice(i, 1); continue; }
+    if (mt.y <= 0.2 || Math.abs(mt.x) > 15.5) {
+      spawnParticles3D(mt.x, Math.max(0.2, mt.y), 8, [mt.color || 0xef4444, 0xfde047], 2, 5, 0.4);
+      worldGroup.remove(mt.mesh); meteors.splice(i, 1);
+    }
+  }
+
+  // Smooth 2.5D Side-Scroll Camera Tracking (auto-widens on portrait mobile)
+  const targetCamX = isSpace ? player.x * (portraitZoom > 1.1 ? 0.12 : 0.22) : Math.max(4, Math.min(STATE.worldMaxX - 6, player.x + (portraitZoom > 1.1 ? 2.2 : 2.8)));
+  const targetCamY = (isSpace ? 4.8 : Math.max(3.8, player.y * 0.42 + 3.6)) + portraitYOffset;
+  const targetCamZ = (isSpace ? 18.8 : 16.0) * portraitZoom;
+  camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 6.5);
+  camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 5.0);
+  camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 4.0);
+
+  let sx = 0, sy = 0;
+  if (STATE.shakeTime > 0) { sx = (Math.random() - 0.5) * STATE.shakeMag * 2; sy = (Math.random() - 0.5) * STATE.shakeMag * 2; }
+  camera.lookAt(camera.position.x + sx, camera.position.y - 1.3 - portraitYOffset * 0.25 + sy, 0);
+
+  dirLight.position.set(camera.position.x + 12, 22, 16);
+  dirLight.target.position.set(camera.position.x, 0, 0);
+}
+
+function animate(ts) {
+  if (!lastTime) lastTime = ts;
+  const dt = Math.min(0.05, (ts - lastTime) / 1000);
+  lastTime = ts;
+  update(dt);
+  renderer.render(scene, camera);
+  rafId = requestAnimationFrame(animate);
+}
+
+// --- Controls & Events ---
+const elLeft = document.getElementById('ctrl-left');
+const elRight = document.getElementById('ctrl-right');
+const elJump = document.getElementById('ctrl-jump');
+const elDash = document.getElementById('ctrl-dash');
+const elStar = document.getElementById('ctrl-star');
+
+function flashBtn(el, on) {
+  if (!el) return;
+  if (on) el.classList.add('is-pressed'); else el.classList.remove('is-pressed');
+}
+
+window.addEventListener('keydown', (e) => {
+  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') { keys.left = true; flashBtn(elLeft, true); }
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') { keys.right = true; flashBtn(elRight, true); }
+  if ((e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') && !e.repeat) { flashBtn(elJump, true); doJump(); }
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyZ') && !e.repeat) { flashBtn(elDash, true); doDash(); }
+  if ((e.code === 'KeyX' || e.code === 'KeyJ') && !e.repeat) { flashBtn(elStar, true); doStarThrow(); }
+  if ((e.code === 'KeyE' || e.code === 'KeyK') && !e.repeat) { flashBtn(btnBurst, true); doStarlightBurst(); }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') { keys.left = false; flashBtn(elLeft, false); }
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') { keys.right = false; flashBtn(elRight, false); }
+  if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') { flashBtn(elJump, false); releaseJump(); }
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyZ') flashBtn(elDash, false);
+  if (e.code === 'KeyX' || e.code === 'KeyJ') flashBtn(elStar, false);
+  if (e.code === 'KeyE' || e.code === 'KeyK') flashBtn(btnBurst, false);
+});
+
+function bindHold(el, prop) {
+  const down = (e) => { e.preventDefault(); AudioFX.init(); keys[prop] = true; flashBtn(el, true); };
+  const up = (e) => { e.preventDefault(); keys[prop] = false; flashBtn(el, false); };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointerleave', up);
+  el.addEventListener('pointercancel', up);
+}
+
+bindHold(elLeft, 'left');
+bindHold(elRight, 'right');
+
+elJump.addEventListener('pointerdown', (e) => { e.preventDefault(); flashBtn(elJump, true); doJump(); });
+const jumpUp = (e) => { e.preventDefault(); flashBtn(elJump, false); releaseJump(); };
+elJump.addEventListener('pointerup', jumpUp);
+elJump.addEventListener('pointerleave', jumpUp);
+elJump.addEventListener('pointercancel', jumpUp);
+
+elDash.addEventListener('pointerdown', (e) => { e.preventDefault(); flashBtn(elDash, true); doDash(); });
+elDash.addEventListener('pointerup', () => flashBtn(elDash, false));
+elDash.addEventListener('pointerleave', () => flashBtn(elDash, false));
+
+elStar.addEventListener('pointerdown', (e) => { e.preventDefault(); flashBtn(elStar, true); doStarThrow(); });
+elStar.addEventListener('pointerup', () => flashBtn(elStar, false));
+elStar.addEventListener('pointerleave', () => flashBtn(elStar, false));
+
+btnBurst.addEventListener('pointerdown', (e) => { e.preventDefault(); flashBtn(btnBurst, true); doStarlightBurst(); });
+btnBurst.addEventListener('pointerup', () => flashBtn(btnBurst, false));
+btnBurst.addEventListener('pointerleave', () => flashBtn(btnBurst, false));
+
+document.getElementById('btn-start').addEventListener('click', () => startNewGame('STAGE1'));
+document.getElementById('btn-start-stage2').addEventListener('click', () => startNewGame('STAGE2'));
+document.getElementById('btn-start-stage3').addEventListener('click', () => startNewGame('STAGE3'));
+document.getElementById('btn-start-stage4').addEventListener('click', () => startNewGame('STAGE4'));
+document.getElementById('btn-start-stage5').addEventListener('click', () => startNewGame('STAGE5'));
+document.getElementById('btn-start-boss').addEventListener('click', () => startNewGame('BOSS'));
+document.getElementById('btn-retry').addEventListener('click', respawnFromCheckpoint);
+document.getElementById('btn-retry-stage1').addEventListener('click', () => startNewGame('STAGE1'));
+document.getElementById('btn-play-again').addEventListener('click', () => startNewGame('STAGE1'));
+document.getElementById('btn-restart-top').addEventListener('click', () => startNewGame('STAGE1'));
+
+btnMute.addEventListener('click', () => {
+  AudioFX.init();
+  AudioFX.muted = !AudioFX.muted;
+  btnMute.textContent = AudioFX.muted ? '🔇 ปิดเสียง' : '🔊 เสียง';
+  if (AudioFX.muted) AudioFX.stopBGM();
+  else if (isPlayableMode()) {
+    const isBoss = STATE.mode === 'PLAY_BOSS';
+    const curTheme = isBoss ? STATE.bossTheme : (STATE.mode === 'PLAY_STAGE2' ? 'WATER' : (STATE.mode === 'PLAY_STAGE3' ? 'FIRE' : (STATE.mode === 'PLAY_STAGE4' ? 'THUNDER' : (STATE.mode === 'PLAY_STAGE5' ? 'ICE' : 'MUSHROOM'))));
+    AudioFX.bgmKey = null;
+    AudioFX.playBGM(curTheme, isBoss);
+  }
+});
+
+window.addEventListener('resize', handleResize);
+window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+
+// --- Intro Video Trailer Controller (./trailer.mp4) ---
+const overlayIntro = document.getElementById('overlay-intro');
+const introVideo = document.getElementById('intro-video');
+const btnIntroSound = document.getElementById('btn-intro-sound');
+const btnIntroSkip = document.getElementById('btn-intro-skip');
+const btnIntroPlay = document.getElementById('btn-intro-play');
+const introProgressBar = document.getElementById('intro-progress-bar');
+const btnWatchTrailer = document.getElementById('btn-watch-trailer');
+const trailerFileInput = document.getElementById('trailer-file-input');
+
+let trailerAvailable = false;
+let introDismissed = false;
+let introSafetyTimer = null;
+let localTrailerObjectUrl = null;
+
+function updateIntroSoundLabel() {
+  btnIntroSound.textContent = introVideo.muted ? '🔊 แตะเพื่อเปิดเสียง' : '🔊 เปิดเสียงแล้ว';
+}
+
+function closeIntroTrailer(immediate = false) {
+  if (introDismissed && overlayIntro.classList.contains('hidden')) return;
+  introDismissed = true;
+  if (introSafetyTimer) {
+    clearTimeout(introSafetyTimer);
+    introSafetyTimer = null;
+  }
+  try { introVideo.pause(); } catch (_) {}
+  if (immediate) {
+    overlayIntro.classList.add('hidden');
+    overlayIntro.style.opacity = '1';
+    return;
+  }
+  overlayIntro.style.opacity = '0';
+  setTimeout(() => {
+    overlayIntro.classList.add('hidden');
+    overlayIntro.style.opacity = '1';
+  }, 420);
+}
+
+function openIntroTrailer(startMuted = true) {
+  introDismissed = false;
+  btnIntroPlay.classList.add('hidden');
+  introProgressBar.style.width = '0%';
+  introVideo.currentTime = 0;
+  introVideo.muted = startMuted;
+  updateIntroSoundLabel();
+  overlayIntro.style.opacity = '1';
+  overlayIntro.classList.remove('hidden');
+
+  const playPromise = introVideo.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {
+      if (!introDismissed) btnIntroPlay.classList.remove('hidden');
+    });
+  }
+}
+
+introVideo.addEventListener('loadeddata', () => {
+  trailerAvailable = true;
+  if (introSafetyTimer) {
+    clearTimeout(introSafetyTimer);
+    introSafetyTimer = null;
+  }
+});
+
+introVideo.addEventListener('timeupdate', () => {
+  if (introVideo.duration && isFinite(introVideo.duration)) {
+    const pct = Math.min(100, (introVideo.currentTime / introVideo.duration) * 100);
+    introProgressBar.style.width = pct.toFixed(1) + '%';
+  }
+});
+
+introVideo.addEventListener('ended', () => closeIntroTrailer(false));
+
+introVideo.addEventListener('error', () => {
+  trailerAvailable = false;
+  closeIntroTrailer(true);
+});
+
+btnIntroSound.addEventListener('click', () => {
+  introVideo.muted = !introVideo.muted;
+  updateIntroSoundLabel();
+  if (introVideo.paused) {
+    introVideo.play().catch(() => {});
+  }
+});
+
+btnIntroPlay.addEventListener('click', () => {
+  btnIntroPlay.classList.add('hidden');
+  introVideo.muted = false;
+  updateIntroSoundLabel();
+  introVideo.play().catch(() => {});
+});
+
+btnIntroSkip.addEventListener('click', () => closeIntroTrailer(false));
+
+window.addEventListener('keydown', (e) => {
+  if (!overlayIntro.classList.contains('hidden')) {
+    if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      closeIntroTrailer(false);
+    }
+  }
+});
+
+btnWatchTrailer.addEventListener('click', () => {
+  if (trailerAvailable || localTrailerObjectUrl) {
+    openIntroTrailer(false);
+  } else {
+    trailerFileInput.click();
+  }
+});
+
+trailerFileInput.addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (localTrailerObjectUrl) URL.revokeObjectURL(localTrailerObjectUrl);
+  localTrailerObjectUrl = URL.createObjectURL(file);
+  introVideo.src = localTrailerObjectUrl;
+  trailerAvailable = true;
+  openIntroTrailer(false);
+});
+
+const TRAILER_URL = './trailer.mp4';
+function initIntroTrailer() {
+  introVideo.src = TRAILER_URL;
+  openIntroTrailer(true);
+  introSafetyTimer = setTimeout(() => {
+    if (!trailerAvailable && introVideo.readyState < 2) {
+      closeIntroTrailer(true);
+    }
+  }, 3000);
+}
+
+window.onload = () => {
+  handleResize();
+  setupStage1(false);
+  STATE.mode = 'TITLE';
+  updateAttackButtonLabel();
+  updateHUD();
+  if (rafId) cancelAnimationFrame(rafId);
+  lastTime = 0;
+  rafId = requestAnimationFrame(animate);
+  initIntroTrailer();
+};
