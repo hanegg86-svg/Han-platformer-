@@ -1,14 +1,17 @@
 {
-  "name": "Platformer Pro",
-  "short_name": "Platformer",
-  "start_url": "./index.html",
+  "name": "Fire & Star Adventure Space",
+  "short_name": "Fire & Star",
+  "description": "เกมผจญภัย 2.5D Side-Scroll น้อง Fire & Star ตะลุย 4 โลกแฟนตาซีและบอสประจำด่าน",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
+  "orientation": "any",
+  "background_color": "#090d1f",
   "theme_color": "#0f172a",
   "icons": [
     {
       "src": "./icon.png",
-      "sizes": "192x192",
+      "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     }
