@@ -198,11 +198,16 @@ function renderShop() {
         : 'bg-slate-950/70 border-white/12 hover:border-white/25'
     );
 
+    const lockBanner = document.getElementById('shop-lock-banner');
+    if (lockBanner) lockBanner.classList.toggle('hidden', !!shopData.shopUnlocked);
+
     let btnHtml = '';
     if (isSelected) {
       btnHtml = '<button type="button" disabled class="w-full py-2 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-extrabold">✓ กำลังใช้งาน</button>';
     } else if (isOwned) {
       btnHtml = '<button type="button" data-shop-action="equip" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-300/60 text-sky-100 text-xs font-extrabold cursor-pointer">เลือกใช้ตัวละครนี้</button>';
+    } else if (!shopData.shopUnlocked) {
+      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-rose-950/70 border border-rose-400/40 text-rose-200 text-[11px] font-bold cursor-not-allowed">🔒 จบเกมครั้งแรกเพื่อปลดล็อก (' + ch.price + ' ★)</button>';
     } else if (canAfford) {
       btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer shadow">ซื้อ ' + ch.price + ' ★</button>';
     } else {
@@ -251,6 +256,11 @@ shopGrid.addEventListener('click', (e) => {
   if (!ch) return;
 
   if (action === 'buy') {
+    if (!shopData.shopUnlocked) {
+      AudioFX.hurt();
+      showTip('🔒 ต้องจบเกมครั้งแรก (พิชิตบอสใหญ่โลก 6) ก่อนจึงจะซื้อตัวละครได้!', 2.6);
+      return;
+    }
     if (shopData.coins < ch.price) {
       AudioFX.hurt();
       showTip('เหรียญไม่พอ! ขาดอีก ' + (ch.price - shopData.coins) + ' ★', 1.8);
@@ -735,14 +745,29 @@ const CHARACTERS = {
 };
 const CHARACTER_ORDER = ['fire', 'leafy', 'needle', 'bomby'];
 
+const DIFFICULTIES = {
+  EASY:     { id: 'EASY',     label: '🟢 ง่าย',     short: 'ง่าย',  lives: 3, maxHp: 6, enemyHpMult: 0.75, bossHpMult: 0.78, speedMult: 0.85, coinMult: 1.0, desc: '3 ชีวิต • พลัง 6 ♥ • ศัตรูและบอสอ่อนลง 25%' },
+  NORMAL:   { id: 'NORMAL',   label: '🟡 ปกติ',     short: 'ปกติ',  lives: 3, maxHp: 5, enemyHpMult: 1.0,  bossHpMult: 1.0,  speedMult: 1.0,  coinMult: 1.2, desc: '3 ชีวิต • พลัง 5 ♥ • ความยากสมดุลมาตรฐาน (เหรียญ ×1.2)' },
+  HARD:     { id: 'HARD',     label: '🔴 ยาก',      short: 'ยาก',   lives: 3, maxHp: 4, enemyHpMult: 1.35, bossHpMult: 1.35, speedMult: 1.22, coinMult: 1.5, desc: '3 ชีวิต • พลัง 4 ♥ • ศัตรู/บอสโหดขึ้น 35% (จบเพื่อปลดล็อก HARDCORE!)' },
+  HARDCORE: { id: 'HARDCORE', label: '💀 HARDCORE', short: 'HC',    lives: 1, maxHp: 4, enemyHpMult: 1.45, bossHpMult: 1.50, speedMult: 1.30, coinMult: 2.0, desc: '💀 1 ชีวิตเดียว! ตายเริ่มโลก 1-1 ทันที • พลัง 4 ♥ • เหรียญ ×2.0' }
+};
+
 const SHOP_STORAGE_KEY = 'fire_star_shop_v1';
-let shopData = { coins: 0, owned: ['fire'], selected: 'fire' };
+let shopData = {
+  coins: 0, owned: ['fire'], selected: 'fire',
+  shopUnlocked: false, hardcoreUnlocked: false, selectedDiff: 'NORMAL'
+};
 try {
   const saved = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || 'null');
   if (saved && typeof saved === 'object') {
     shopData.coins = Math.max(0, Number(saved.coins) || 0);
     shopData.owned = Array.isArray(saved.owned) ? Array.from(new Set(['fire', ...saved.owned])) : ['fire'];
     shopData.selected = CHARACTERS[saved.selected] && shopData.owned.includes(saved.selected) ? saved.selected : 'fire';
+    shopData.shopUnlocked = Boolean(saved.shopUnlocked);
+    shopData.hardcoreUnlocked = Boolean(saved.hardcoreUnlocked);
+    if (saved.selectedDiff && DIFFICULTIES[saved.selectedDiff]) {
+      shopData.selectedDiff = (saved.selectedDiff === 'HARDCORE' && !shopData.hardcoreUnlocked) ? 'NORMAL' : saved.selectedDiff;
+    }
   }
 } catch (_) {}
 
@@ -754,8 +779,14 @@ function getCurrentChar() {
   return CHARACTERS[shopData.selected] || CHARACTERS.fire;
 }
 
+function getCurrentDiff() {
+  const key = (typeof STATE !== 'undefined' && STATE.difficulty) ? STATE.difficulty : (shopData.selectedDiff || 'NORMAL');
+  return DIFFICULTIES[key] || DIFFICULTIES.NORMAL;
+}
+
 function addScoreAndCoins(pts) {
-  const amount = Math.round(pts);
+  const mult = getCurrentDiff().coinMult || 1.0;
+  const amount = Math.round(pts * mult);
   STATE.score += amount;
   shopData.coins += amount;
   saveShopData();

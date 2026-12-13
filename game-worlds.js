@@ -8,6 +8,9 @@ const STATE = {
   nextStage: 'BOSS_MUSHROOM',
   bossTheme: 'MUSHROOM',
   subStage: 1,
+  difficulty: shopData.selectedDiff || 'NORMAL',
+  lives: 3,
+  maxLives: 3,
   crystalsCollected: 0,
   crystalsRequired: 0,
   keysCollected: 0,
@@ -676,12 +679,15 @@ function addEnemies3D(specs, colorHex) {
       hp = 2;
     }
 
+    const diff = getCurrentDiff();
+    const scaledHp = Math.max(1, Math.round(hp * diff.enemyHpMult));
+    const scaledVx = baseVx * diff.speedMult;
     eg.position.set(ex, startY, 0);
     worldGroup.add(eg);
     enemies.push({
       x: ex, y: startY, baseY: startY, w: 1.2, h: 1.25,
-      minX, maxX, vx: baseVx, baseSpeed: Math.abs(baseVx || 3.2), vy: 0,
-      hp, maxHp: hp, alive: true, spiky, kind, isCaptain: false,
+      minX, maxX, vx: scaledVx, baseSpeed: Math.abs(scaledVx || (3.2 * diff.speedMult)), vy: 0,
+      hp: scaledHp, maxHp: scaledHp, alive: true, spiky, kind, isCaptain: false,
       aiState: 'PATROL', aiTimer: 1.0 + (idx % 3) * 0.65,
       shootTimer: 1.5 + (idx % 3) * 0.7, facing: baseVx >= 0 ? 1 : -1,
       mesh: eg, parts
@@ -1841,7 +1847,7 @@ function setupBossStage(theme = 'MUSHROOM') {
   worldGroup.add(bMesh);
   boss = {
     x: 6.5, y: 0, w: 2.6, h: 3.2, vx: 0, vy: 0,
-    hp: cfg.hp, maxHp: cfg.hp, theme,
+    hp: Math.max(10, Math.round(cfg.hp * getCurrentDiff().bossHpMult)), maxHp: Math.max(10, Math.round(cfg.hp * getCurrentDiff().bossHpMult)), theme,
     phaseNum: 1, vulnerable: true,
     p2State: 'ATTACK', p2Timer: 4.0, p2SubTimer: 0, lavaY: -1.2,
     state: 'INTRO', timer: 1.2, hurtTimer: 0, facing: -1, mesh: bMesh

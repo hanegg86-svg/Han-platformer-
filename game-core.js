@@ -4,10 +4,66 @@
 'use strict';
 
 // --- Flow Helpers ---
+function renderDifficultyUI() {
+  const btns = document.querySelectorAll('#diff-selector button[data-diff]');
+  const descEl = document.getElementById('diff-desc');
+  const curId = shopData.selectedDiff || 'NORMAL';
+  btns.forEach((btn) => {
+    const did = btn.getAttribute('data-diff');
+    const isHC = did === 'HARDCORE';
+    const locked = isHC && !shopData.hardcoreUnlocked;
+    const active = curId === did && !locked;
+    if (isHC) {
+      btn.textContent = locked ? '🔒 HC' : '💀 HC';
+    }
+    if (locked) {
+      btn.className = 'game-btn py-1.5 px-1 rounded-xl border text-[11px] font-bold bg-slate-900/80 border-white/10 text-slate-500 cursor-not-allowed';
+    } else if (active) {
+      const activeCls = did === 'EASY'
+        ? 'bg-emerald-500/35 border-emerald-300 text-emerald-100 shadow shadow-emerald-500/30'
+        : (did === 'NORMAL'
+            ? 'bg-amber-400/35 border-amber-300 text-amber-100 shadow shadow-amber-400/30'
+            : (did === 'HARD'
+                ? 'bg-rose-500/35 border-rose-300 text-rose-100 shadow shadow-rose-500/30'
+                : 'bg-fuchsia-600/45 border-fuchsia-300 text-white shadow shadow-fuchsia-500/40'));
+      btn.className = 'game-btn py-1.5 px-1 rounded-xl border-2 text-[11px] font-extrabold cursor-pointer ' + activeCls;
+    } else {
+      btn.className = 'game-btn py-1.5 px-1 rounded-xl border text-[11px] font-bold bg-slate-800/75 hover:bg-slate-700/80 border-white/15 text-slate-300 cursor-pointer';
+    }
+  });
+  if (descEl) {
+    const d = DIFFICULTIES[curId] || DIFFICULTIES.NORMAL;
+    descEl.textContent = d.desc;
+  }
+}
+
+document.querySelectorAll('#diff-selector button[data-diff]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    AudioFX.init();
+    const did = btn.getAttribute('data-diff');
+    if (did === 'HARDCORE' && !shopData.hardcoreUnlocked) {
+      AudioFX.hurt();
+      const descEl = document.getElementById('diff-desc');
+      if (descEl) descEl.textContent = '🔒 จบเกมระดับ "🔴 ยาก" ก่อนเพื่อปลดล็อกโหมด 💀 HARDCORE (1 ชีวิต)!';
+      return;
+    }
+    shopData.selectedDiff = did;
+    STATE.difficulty = did;
+    saveShopData();
+    AudioFX.coin();
+    renderDifficultyUI();
+  });
+});
+
 function startNewGame(startAt = 'STAGE1') {
   AudioFX.init();
+  const diff = DIFFICULTIES[shopData.selectedDiff] || DIFFICULTIES.NORMAL;
+  STATE.difficulty = diff.id;
+  STATE.lives = diff.lives;
+  STATE.maxLives = diff.lives;
   STATE.score = 0;
   STATE.starEnergy = 35;
+  player.maxHp = diff.maxHp;
   player.hp = player.maxHp;
   player.invulnTimer = 0; player.trappedBubble = 0; player.frozenHits = 0;
   overlayTitle.classList.add('hidden');
@@ -25,26 +81,53 @@ function startNewGame(startAt = 'STAGE1') {
 
 function triggerGameOver() {
   STATE.mode = 'GAMEOVER';
+  STATE.lives = Math.max(0, (STATE.lives || 1) - 1);
   AudioFX.stopBGM();
   keys.left = false; keys.right = false;
   gameoverScore.textContent = STATE.score;
   const cpNote = document.getElementById('gameover-cp-note');
   const btnRetryEl = document.getElementById('btn-retry');
-  if (STATE.checkpoint && STATE.checkpoint.mode === 'PLAY_BOSS') {
-    if (cpNote) cpNote.textContent = '👑 พร้อมสู้บอสประจำด่านใหม่อีกครั้งทันที!';
-    if (btnRetryEl) btnRetryEl.textContent = '👑 สู้บอสใหม่อีกครั้ง';
-  } else if (STATE.checkpoint && STATE.checkpoint.active) {
-    if (cpNote) cpNote.textContent = '🚩 พร้อมเกิดใหม่ที่จุดเซฟกลางด่าน (ไม่ต้องเริ่มใหม่!)';
-    if (btnRetryEl) btnRetryEl.textContent = '🚩 เกิดใหม่ที่จุดเซฟกลางด่าน';
+  const btnRetryS1 = document.getElementById('btn-retry-stage1');
+
+  if (STATE.lives <= 0) {
+    // Out of all lives (or Hardcore 1-life death) -> Must restart from World 1-1!
+    if (btnRetryEl) btnRetryEl.classList.add('hidden');
+    if (cpNote) {
+      cpNote.className = 'text-rose-300 text-xs font-extrabold mb-4';
+      cpNote.textContent = (STATE.difficulty === 'HARDCORE')
+        ? '💀 โหมด HARDCORE (1 ชีวิต) จบลงแล้ว! ต้องเริ่มผจญภัยใหม่ตั้งแต่โลก 1-1'
+        : '💀 ชีวิตหมดทั้ง ' + STATE.maxLives + ' ชีวิตแล้ว! ต้องเริ่มเกมใหม่ตั้งแต่โลก 1-1';
+    }
+    if (btnRetryS1) {
+      btnRetryS1.className = 'game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-rose-500 via-orange-500 to-amber-400 text-slate-950 font-extrabold text-base cursor-pointer shadow-lg shadow-rose-500/30';
+      btnRetryS1.textContent = '↻ เริ่มเกมใหม่ตั้งแต่โลก 1-1';
+    }
   } else {
-    if (cpNote) cpNote.textContent = '⚡ พร้อมเริ่มใหม่ที่จุดเริ่มต้นของด่านนี้ทันที';
-    if (btnRetryEl) btnRetryEl.textContent = '↻ เกิดใหม่ที่ต้นด่านนี้';
+    if (btnRetryEl) btnRetryEl.classList.remove('hidden');
+    if (cpNote) cpNote.className = 'text-emerald-300 text-xs font-bold mb-4';
+    if (btnRetryS1) {
+      btnRetryS1.className = 'game-btn w-full py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700 border border-white/15 text-slate-300 text-xs font-bold cursor-pointer';
+      btnRetryS1.textContent = '↻ เริ่มใหม่ตั้งแต่ด่าน 1';
+    }
+    const lifeTag = ' (เหลือ ' + STATE.lives + '/' + STATE.maxLives + ' ชีวิต)';
+    if (STATE.checkpoint && STATE.checkpoint.mode === 'PLAY_BOSS') {
+      if (cpNote) cpNote.textContent = '👑 พร้อมสู้บอสประจำด่านใหม่อีกครั้ง!' + lifeTag;
+      if (btnRetryEl) btnRetryEl.textContent = '👑 สู้บอสใหม่อีกครั้ง' + lifeTag;
+    } else if (STATE.checkpoint && STATE.checkpoint.active) {
+      if (cpNote) cpNote.textContent = '🚩 พร้อมเกิดใหม่ที่จุดเซฟกลางด่าน' + lifeTag;
+      if (btnRetryEl) btnRetryEl.textContent = '🚩 เกิดใหม่ที่จุดเซฟกลางด่าน' + lifeTag;
+    } else {
+      if (cpNote) cpNote.textContent = '⚡ พร้อมเกิดใหม่ที่ต้นด่านนี้ทันที' + lifeTag;
+      if (btnRetryEl) btnRetryEl.textContent = '↻ เกิดใหม่ที่ต้นด่านนี้' + lifeTag;
+    }
   }
+  updateHUD();
   overlayGameOver.classList.remove('hidden');
   bossHud.classList.add('hidden');
 }
 
 function respawnFromCheckpoint() {
+  if ((STATE.lives || 0) <= 0) { startNewGame('STAGE1'); return; }
   AudioFX.init();
   const cp = STATE.checkpoint || { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 };
   overlayGameOver.classList.add('hidden');
@@ -93,6 +176,26 @@ function triggerFinale() {
   if (boss) {
     boss.mesh.visible = false;
     spawnParticles3D(boss.x, boss.y + 1.6, 85, [0xfde047, 0xf97316, 0xf43f5e, 0x38bdf8, 0xe879f9, 0xffffff], 4, 15, 1.4);
+  }
+  const unlockMsgs = [];
+  if (!shopData.shopUnlocked) {
+    shopData.shopUnlocked = true;
+    unlockMsgs.push('🛒 ปลดล็อกร้านค้าซื้อตัวละคร (Leafy, Needle, Bomby) แล้ว!');
+  }
+  if ((STATE.difficulty === 'HARD' || STATE.difficulty === 'HARDCORE') && !shopData.hardcoreUnlocked) {
+    shopData.hardcoreUnlocked = true;
+    unlockMsgs.push('💀 ปลดล็อกระดับความยากลับ HARDCORE (1 ชีวิต) แล้ว!');
+  }
+  saveShopData();
+  renderDifficultyUI();
+  const unlockEl = document.getElementById('victory-unlock-note');
+  if (unlockEl) {
+    if (unlockMsgs.length > 0) {
+      unlockEl.textContent = unlockMsgs.join(' • ');
+      unlockEl.classList.remove('hidden');
+    } else {
+      unlockEl.classList.add('hidden');
+    }
   }
   victoryScore.textContent = STATE.score;
   updateHUD();
@@ -462,6 +565,19 @@ function updateHUD() {
   }
   hudHearts.innerHTML = html;
   hudScore.textContent = STATE.score;
+  const hudLivesEl = document.getElementById('hud-lives');
+  if (hudLivesEl) {
+    const diff = getCurrentDiff();
+    const isHC = diff.id === 'HARDCORE';
+    hudLivesEl.textContent = (isHC ? '💀×' : '🔥×') + STATE.lives + ' ' + diff.short;
+    hudLivesEl.className = 'flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shrink-0 border ' + (
+      isHC
+        ? 'bg-fuchsia-600/35 border-fuchsia-300/80 text-fuchsia-100'
+        : (STATE.lives <= 1
+            ? 'bg-rose-600/40 border-rose-300 text-rose-100 animate-pulse'
+            : 'bg-rose-500/20 border-rose-400/50 text-rose-200')
+    );
+  }
   if (titleWalletEl) titleWalletEl.textContent = shopData.coins;
   if (shopWalletEl) shopWalletEl.textContent = shopData.coins;
   const pct = Math.round(STATE.starEnergy);
@@ -1636,7 +1752,12 @@ document.getElementById('btn-start-stage6').addEventListener('click', () => star
 document.getElementById('btn-start-boss').addEventListener('click', () => startNewGame('BOSS'));
 document.getElementById('btn-retry').addEventListener('click', respawnFromCheckpoint);
 document.getElementById('btn-retry-stage1').addEventListener('click', () => startNewGame('STAGE1'));
-document.getElementById('btn-play-again').addEventListener('click', () => startNewGame('STAGE1'));
+document.getElementById('btn-play-again').addEventListener('click', () => {
+  overlayVictory.classList.add('hidden');
+  renderDifficultyUI();
+  overlayTitle.classList.remove('hidden');
+  STATE.mode = 'TITLE';
+});
 document.getElementById('btn-restart-top').addEventListener('click', () => startNewGame('STAGE1'));
 
 btnMute.addEventListener('click', () => {
@@ -1970,7 +2091,8 @@ function pollGamepad() {
 
 window.onload = () => {
   handleResize();
-  setupStage1(false);
+  renderDifficultyUI();
+setupStage1(false);
   STATE.mode = 'TITLE';
   updateAttackButtonLabel();
   updateHUD();

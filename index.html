@@ -183,6 +183,7 @@
   <header class="game-header safe-top flex items-center justify-between gap-1.5 sm:gap-2 pb-1.5 bg-slate-950/90 border-b border-white/10 shrink-0 z-20">
     <div class="flex items-center gap-2 sm:gap-3 min-w-0">
       <div id="hud-hearts" class="flex items-center gap-0.5 sm:gap-1 text-base sm:text-lg leading-none shrink-0" aria-label="พลังชีวิต"></div>
+      <div id="hud-lives" class="flex items-center gap-1 bg-rose-500/20 border border-rose-400/50 rounded-full px-2 py-0.5 text-[11px] sm:text-xs font-extrabold text-rose-200 whitespace-nowrap shrink-0" aria-label="จำนวนชีวิตที่เหลือ">🔥×3</div>
       <div class="hidden sm:flex items-center gap-2 bg-slate-900/90 border border-amber-400/30 rounded-full px-2.5 py-1 shrink-0">
         <span class="text-xs font-bold text-amber-300 whitespace-nowrap">★ BURST</span>
         <div class="w-20 h-2.5 bg-slate-800 rounded-full overflow-hidden">
@@ -286,6 +287,18 @@
           </div>
         </div>
 
+        <!-- Difficulty Selector (Easy / Normal / Hard / Unlockable Hardcore) -->
+        <div class="mb-2.5 bg-slate-950/75 border border-white/15 rounded-2xl p-2">
+          <div class="text-[11px] font-bold text-slate-300 mb-1.5 text-center">⚔️ เลือกระดับความยาก</div>
+          <div id="diff-selector" class="grid grid-cols-4 gap-1.5">
+            <button type="button" data-diff="EASY" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🟢 ง่าย</button>
+            <button type="button" data-diff="NORMAL" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🟡 ปกติ</button>
+            <button type="button" data-diff="HARD" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🔴 ยาก</button>
+            <button type="button" data-diff="HARDCORE" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🔒 HC</button>
+          </div>
+          <div id="diff-desc" class="text-[10px] sm:text-[11px] text-amber-200/90 mt-1.5 text-center font-semibold leading-snug">3 ชีวิต • พลัง 5 ♥ • ความยากสมดุลมาตรฐาน</div>
+        </div>
+
         <button id="btn-start" type="button" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-400 text-slate-950 font-extrabold text-base sm:text-lg shadow-lg shadow-orange-500/30 cursor-pointer mb-2.5">
           🔥 เริ่มผจญภัย 2.5D!
         </button>
@@ -338,6 +351,7 @@
             </button>
           </div>
         </div>
+        <div id="shop-lock-banner" class="hidden px-4 py-2 bg-rose-950/90 border-b border-rose-400/50 text-rose-200 text-xs font-bold text-center shrink-0">🔒 จบเกมครั้งแรก (พิชิตบอสใหญ่โลก 6) เพื่อปลดล็อกการซื้อตัวละครในร้านค้า!</div>
         <div id="shop-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 sm:p-4 overflow-y-auto"></div>
       </div>
     </div>
@@ -370,8 +384,9 @@
       </div>
       <div class="pointer-events-auto flex flex-col items-center gap-2.5 bg-slate-950/80 border border-amber-400/50 rounded-2xl px-6 py-4 shadow-2xl backdrop-blur-sm">
         <div class="text-sm sm:text-base font-bold text-amber-200">
-          🏆 พิชิตครบทั้ง 4 โลก 3D! คะแนนรวม <span id="victory-score" class="text-yellow-300">0</span> ★
+          🏆 พิชิตครบทั้ง 6 โลก 3D! คะแนนรวม <span id="victory-score" class="text-yellow-300">0</span> ★
         </div>
+        <div id="victory-unlock-note" class="hidden text-xs sm:text-sm font-extrabold text-emerald-200 bg-emerald-950/80 border border-emerald-400/60 rounded-xl px-3.5 py-2 text-center shadow-lg"></div>
         <button id="btn-play-again" type="button" class="game-btn px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 text-slate-950 font-extrabold text-sm sm:text-base cursor-pointer">
           🔥 เล่นผจญภัยอีกรอบ
         </button>
