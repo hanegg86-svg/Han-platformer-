@@ -9,7 +9,7 @@ function startNewGame(startAt = 'STAGE1') {
   STATE.score = 0;
   STATE.starEnergy = 35;
   player.hp = player.maxHp;
-  player.invulnTimer = 0;
+  player.invulnTimer = 0; player.trappedBubble = 0; player.frozenHits = 0;
   overlayTitle.classList.add('hidden');
   overlayGameOver.classList.add('hidden');
   overlayVictory.classList.add('hidden');
@@ -51,7 +51,7 @@ function respawnFromCheckpoint() {
   overlayTitle.classList.add('hidden');
   overlayVictory.classList.add('hidden');
   player.hp = player.maxHp;
-  player.invulnTimer = 2.0;
+  player.invulnTimer = 2.0; player.trappedBubble = 0; player.frozenHits = 0;
   player.vx = 0; player.vy = 0;
   player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
   STATE.starEnergy = Math.max(STATE.starEnergy, 35);
@@ -123,6 +123,18 @@ function executeJump(isFirst) {
 function doJump() {
   if (!isPlayableMode()) return;
   AudioFX.init();
+  if (player.frozenHits > 0) {
+    player.frozenHits -= 1;
+    AudioFX.iceShatter();
+    spawnParticles3D(player.x, player.y + 0.9, 10, [0xe0f2fe, 0x38bdf8, 0xffffff], 2, 6, 0.4);
+    heroIceMesh.scale.set(1.18, 0.86, 1.18);
+    if (player.frozenHits <= 0) {
+      player.invulnTimer = Math.max(player.invulnTimer, 0.8);
+      showTip('💥 น้ำแข็งแตกแล้ว! ขยับตัวได้ตามปกติ!', 1.8);
+    }
+    return;
+  }
+  if (player.trappedBubble > 0) return;
   if (player.onGround || player.coyoteTimer > 0) executeJump(true);
   else if (player.jumpsLeft > 0) executeJump(false);
   else player.jumpBufferTimer = 0.14;
@@ -133,7 +145,7 @@ function releaseJump() {
 }
 
 function doDash() {
-  if (!isPlayableMode() || player.dashCooldown > 0) return;
+  if (!isPlayableMode() || player.dashCooldown > 0 || player.frozenHits > 0 || player.trappedBubble > 0) return;
   AudioFX.init();
   player.dashTimer = 0.2; player.dashCooldown = 0.45;
   player.vx = player.facing * 19.5 * (getCurrentChar().dashMult || 1.0); player.vy = 1.2;
@@ -145,6 +157,19 @@ function doDash() {
 function doStarThrow() {
   if (!isPlayableMode() || player.starCooldown > 0) return;
   AudioFX.init();
+  if (player.trappedBubble > 0) {
+    player.starCooldown = 0.16;
+    player.trappedBubble -= 1;
+    AudioFX.hit();
+    spawnParticles3D(player.x, player.y + 0.9, 12, [0x67e8f9, 0xfde047, 0xffffff], 2, 6.5, 0.4);
+    heroBubbleMesh.scale.set(1.22, 0.85, 1.22);
+    if (player.trappedBubble <= 0) {
+      player.invulnTimer = Math.max(player.invulnTimer, 0.8);
+      showTip('🫧 ฟองสบู่แตกแล้ว! อิสระแล้ว!', 1.8);
+    }
+    return;
+  }
+  if (player.frozenHits > 0) return;
   const ch = getCurrentChar();
   player.starCooldown = ch.cooldown;
   AudioFX.starThrow();
@@ -338,6 +363,15 @@ function damagePlayer(amt = 1, bypassInvuln = false) {
 
 function damageBoss(dmg, hx, hy) {
   if (!boss || STATE.mode !== 'PLAY_BOSS' || boss.state === 'DEFEATED') return;
+  if (boss.vulnerable === false) {
+    AudioFX.iceWarn();
+    spawnParticles3D(hx, hy, 8, [0x38bdf8, 0xffffff], 2, 5, 0.3);
+    if ((player.shieldTipCd || 0) <= 0) {
+      showTip('🛡️ บอสกำลังใช้ท่าป้องกันอยู่! หลบและรอจังหวะเปิดช่องแล้วค่อยโจมตี!', 2.0);
+      player.shieldTipCd = 1.6;
+    }
+    return;
+  }
   boss.hp = Math.max(0, boss.hp - dmg);
   boss.hurtTimer = 0.16;
   addScoreAndCoins(dmg * 50);
@@ -346,6 +380,10 @@ function damageBoss(dmg, hx, hy) {
   spawnParticles3D(hx, hy, 16, [0xfde047, 0xe879f9, 0xf97316, 0xffffff], 3, 9, 0.55);
   updateHUD();
   if (boss.hp <= 0) {
+    if (boss.phaseNum === 1) {
+      enterBossPhase2();
+      return;
+    }
     if (boss.theme === 'SPACE') {
       triggerFinale();
     } else {
@@ -403,9 +441,29 @@ function updateHUD() {
   if (boss && STATE.mode === 'PLAY_BOSS') {
     const bp = Math.max(0, Math.round((boss.hp / boss.maxHp) * 100));
     bossHpFill.style.width = bp + '%';
-    bossHpText.textContent = bp + '%';
+    bossHpText.textContent = (boss.phaseNum === 2 ? '🔥 ร่าง 2 • ' : '❤️❤️ ร่าง 1 • ') + bp + '%';
+    bossHpFill.className = 'h-full transition-all duration-150 ' + (
+      boss.phaseNum === 2
+        ? 'bg-gradient-to-r from-rose-600 via-orange-500 to-yellow-300'
+        : 'bg-gradient-to-r from-fuchsia-500 via-purple-500 to-cyan-400'
+    );
   }
 }
+
+
+const heroBubbleMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(1.15, 20, 16),
+  new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 0.45, roughness: 0.05, transparent: true, opacity: 0.48 })
+);
+heroBubbleMesh.visible = false;
+scene.add(heroBubbleMesh);
+
+const heroIceMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(1.65, 2.05, 1.55),
+  new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 0.4, roughness: 0.08, transparent: true, opacity: 0.62 })
+);
+heroIceMesh.visible = false;
+scene.add(heroIceMesh);
 
 // --- Main Update Loop ---
 function update(dt) {
@@ -530,7 +588,17 @@ function update(dt) {
   const gravity = baseGravity * (curChar.gravMult || 1.0);
   const moveSpeed = curChar.moveSpeed || 10.6;
 
-  if (player.dashTimer > 0) {
+  if (player.shieldTipCd > 0) player.shieldTipCd -= dt;
+  if (player.trappedBubble > 0) {
+    // Floating inside Water Boss bubble — gently rises until shot open!
+    player.vx *= Math.pow(0.05, dt);
+    player.vy = 2.1 + Math.sin(STATE.time * 5) * 0.4;
+    if (player.y > 7.5) player.vy = -0.5;
+  } else if (player.frozenHits > 0) {
+    // Frozen solid in Ice Boss blizzard — mash Jump to shatter!
+    player.vx = 0;
+    player.vy -= gravity * dt;
+  } else if (player.dashTimer > 0) {
     player.dashTimer -= dt;
     spawnParticles3D(player.x, player.y + 0.6, 2, [0xf97316, 0xfde047], 1, 3, 0.28);
   } else {
@@ -590,6 +658,16 @@ function update(dt) {
   heroMesh.rotation.y += (targetRotY - heroMesh.rotation.y) * Math.min(1, dt * 16);
   heroMesh.scale.set(player.squashX, player.squashY, player.squashX);
   heroMesh.visible = !(player.invulnTimer > 0 && Math.floor(STATE.time * 16) % 2 === 0);
+  heroBubbleMesh.visible = player.trappedBubble > 0;
+  if (heroBubbleMesh.visible) {
+    heroBubbleMesh.position.set(player.x, player.y + 0.9, 0);
+    heroBubbleMesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 10));
+  }
+  heroIceMesh.visible = player.frozenHits > 0;
+  if (heroIceMesh.visible) {
+    heroIceMesh.position.set(player.x, player.y + 0.95, 0);
+    heroIceMesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 10));
+  }
 
   // Springs
   for (const sp of springs) {
@@ -789,9 +867,15 @@ function update(dt) {
           }
           e.hp -= pr.dmg; AudioFX.hit();
           spawnParticles3D(pr.x, pr.y, 8, pr.kind === 'leaf' ? [0x4ade80, 0xbef264] : (pr.kind === 'needle' ? [0xe2e8f0, 0x38bdf8] : [0xfde047, 0xa855f7]), 2, 6, 0.4);
+          if (e.kind === 'shell_turtle' && e.hp > 0 && e.aiState !== 'SHELL_SPIN') {
+            e.aiState = 'SHELL_SPIN';
+            e.vx = (pr.vx >= 0 ? 1 : -1) * 9.5;
+            if (e.parts && e.parts.head) e.parts.head.visible = false;
+            if (e.parts && e.parts.limbs) e.parts.limbs.visible = false;
+          }
           if (e.hp <= 0) {
             e.alive = false; e.mesh.visible = false;
-            addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+            addScoreAndCoins(220); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
             updateHUD();
           }
           if (pr.pierce && pr.hitIds) {
@@ -918,22 +1002,253 @@ function update(dt) {
     if (hit || pr.life <= 0) { worldGroup.remove(pr.mesh); projectiles.splice(i, 1); }
   }
 
-  // Enemies
+  // 7 Themed Enemies AI, Animation & Attacks
   for (const e of enemies) {
     if (!e.alive) continue;
-    e.x += e.vx * dt;
-    if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
-    if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
-    e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * 6 + e.x)) * 0.14, 0);
+    const dxP = player.x - e.x;
+    const distP = Math.abs(dxP);
+    const p = e.parts || {};
 
-    if (Math.abs(player.x - e.x) < 1.0 && Math.abs((player.y + 0.6) - (e.y + 0.55)) < 0.95) {
-      if (player.dashTimer > 0 || player.burstTimer > 0 || (player.vy < -2 && player.y > e.y + 0.45)) {
+    if (e.kind === 'angry_shroom') {
+      // Charges aggressively when spotting the player!
+      const charging = distP < 8.0 && Math.abs(player.y - e.y) < 3.2;
+      if (charging) {
+        e.facing = dxP >= 0 ? 1 : -1;
+        e.vx = e.facing * Math.max(6.8, e.baseSpeed * 2.05);
+      } else {
+        e.vx = (e.vx >= 0 ? 1 : -1) * e.baseSpeed;
+      }
+      e.x += e.vx * dt;
+      if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+      if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+      e.facing = e.vx >= 0 ? 1 : -1;
+      const stepFreq = charging ? 16 : 9;
+      if (p.footL && p.footR) {
+        p.footL.position.z = Math.sin(STATE.time * stepFreq + e.x) * 0.22;
+        p.footR.position.z = -Math.sin(STATE.time * stepFreq + e.x) * 0.22;
+      }
+      e.mesh.rotation.z = charging ? -e.facing * 0.18 : 0;
+      e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * stepFreq + e.x)) * (charging ? 0.22 : 0.12), 0);
+
+    } else if (e.kind === 'shell_turtle') {
+      // Patrols upright, then retracts & spins at high speed when close or hit!
+      if (e.aiState !== 'SHELL_SPIN' && distP < 6.0 && Math.abs(player.y - e.y) < 2.8) {
+        e.aiState = 'SHELL_SPIN';
+        e.vx = (dxP >= 0 ? 1 : -1) * 9.2;
+        if (p.head) p.head.visible = false;
+        if (p.limbs) p.limbs.visible = false;
+      }
+      e.x += e.vx * dt;
+      if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+      if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+      e.facing = e.vx >= 0 ? 1 : -1;
+      if (e.aiState === 'SHELL_SPIN') {
+        if (p.shell) p.shell.rotation.y += dt * 16;
+        e.mesh.position.set(e.x, 0.08, 0);
+      } else {
+        e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
+        if (p.legL && p.legR) {
+          p.legL.rotation.z = Math.sin(STATE.time * 8 + e.x) * 0.35;
+          p.legR.rotation.z = -Math.sin(STATE.time * 8 + e.x) * 0.35;
+        }
+        e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * 8 + e.x)) * 0.10, 0);
+      }
+
+    } else if (e.kind === 'fire_dragon') {
+      // Spiky back (cannot stomp!) + periodically stops to breathe a glowing fireball
+      e.shootTimer -= dt;
+      if (e.shootTimer <= 0.45 && distP < 13.5) {
+        e.facing = dxP >= 0 ? 1 : -1;
+        e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
+        if (p.mouthGlow) p.mouthGlow.material.opacity = 0.9;
+        if (e.shootTimer <= 0) {
+          e.shootTimer = 2.75;
+          spawnEnemyProjectile3D(e.x + e.facing * 0.95, e.y + 1.25, e.facing * 9.8, 0, 'fireball', 0);
+          AudioFX.lavaDrop();
+          if (p.mouthGlow) p.mouthGlow.material.opacity = 0.0;
+        }
+      } else {
+        if (p.mouthGlow) p.mouthGlow.material.opacity = 0.0;
+        e.x += e.vx * dt;
+        if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+        if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+        e.facing = e.vx >= 0 ? 1 : -1;
+        e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
+        if (p.legL && p.legR) {
+          p.legL.rotation.z = Math.sin(STATE.time * 6 + e.x) * 0.28;
+          p.legR.rotation.z = -Math.sin(STATE.time * 6 + e.x) * 0.28;
+        }
+      }
+      e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * 5 + e.x)) * 0.08, 0);
+
+    } else if (e.kind === 'chill_ghost') {
+      // Boo / Shy-Stalker AI: stalks when player looks away, freezes & fades when looked at!
+      const playerLookingAtGhost = (player.facing > 0 && e.x > player.x) || (player.facing < 0 && e.x < player.x);
+      e.facing = dxP >= 0 ? 1 : -1;
+      e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
+      if (playerLookingAtGhost && distP < 12) {
+        if (p.ghostMat) p.ghostMat.opacity = 0.42;
+      } else {
+        if (p.ghostMat) p.ghostMat.opacity = 0.94;
+        if (distP < 14) {
+          e.x += Math.sign(dxP) * 3.1 * dt;
+          e.y += Math.sign((player.y + 1.1) - e.y) * 1.4 * dt;
+        } else {
+          e.x += e.vx * dt;
+          if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+          if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+        }
+      }
+      e.shootTimer -= dt;
+      if (e.shootTimer <= 0 && distP < 11.5 && !playerLookingAtGhost) {
+        e.shootTimer = 3.2;
+        spawnEnemyProjectile3D(e.x + e.facing * 0.75, e.y + 0.55, e.facing * 7.8, 0.4, 'chill_breath', 0);
+        spawnEnemyProjectile3D(e.x + e.facing * 0.75, e.y + 0.55, e.facing * 7.4, -1.1, 'chill_breath', 0);
+        AudioFX.iceWarn();
+      }
+      const hoverY = e.y + Math.sin(STATE.time * 4.2 + e.x) * 0.28;
+      e.mesh.position.set(e.x, hoverY, 0);
+
+    } else if (e.kind === 'sock_spider') {
+      // Leaping Hopper + Spark burst on landing!
+      e.aiTimer -= dt;
+      if (e.y <= 0.01 && e.aiTimer <= 0 && distP < 13) {
+        e.vy = 11.2;
+        e.facing = dxP >= 0 ? 1 : -1;
+        e.vx = e.facing * 5.6;
+        e.aiTimer = 1.65;
+        AudioFX.jump();
+      }
+      const wasAirborne = e.y > 0.05;
+      e.vy -= 26 * dt;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+      if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+      if (e.y <= 0) {
+        e.y = 0; e.vy = 0;
+        if (wasAirborne && distP < 14) {
+          e.vx *= 0.2;
+          spawnEnemyProjectile3D(e.x - 0.5, 0.42, -7.2, 0, 'spark_orb', 0);
+          spawnEnemyProjectile3D(e.x + 0.5, 0.42, 7.2, 0, 'spark_orb', 0);
+          spawnParticles3D(e.x, 0.3, 10, [0xfef08a, 0x38bdf8, 0xef4444], 2, 6, 0.35);
+        }
+      }
+      e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
+      if (p.legs) p.legs.rotation.z = e.y > 0.1 ? Math.sin(STATE.time * 24) * 0.25 : 0;
+      e.mesh.position.set(e.x, e.y, 0);
+
+    } else if (e.kind === 'sun_flower') {
+      // Stationary Solar Flower: spins glowing petals & lobs 2 parabolic fire arcs!
+      if (p.petals) p.petals.rotation.z += dt * 2.2;
+      if (p.head) p.head.rotation.z = Math.sin(STATE.time * 3.5 + e.x) * 0.12;
+      e.shootTimer -= dt;
+      if (e.shootTimer <= 0 && distP < 14.5) {
+        e.shootTimer = 2.65;
+        const dir = dxP >= 0 ? 1 : -1;
+        spawnEnemyProjectile3D(e.x, e.y + 1.45, dir * 5.2, 11.2, 'solar_arc', 20);
+        spawnEnemyProjectile3D(e.x, e.y + 1.45, dir * 8.2, 12.2, 'solar_arc', 20);
+        AudioFX.lavaDrop();
+        spawnParticles3D(e.x, e.y + 1.45, 10, [0xfacc15, 0xf97316, 0xef4444], 2, 6, 0.4);
+      }
+      e.mesh.position.set(e.x, 0, 0);
+
+    } else if (e.kind === 'web_spider') {
+      // Hanging Purple Spider: drops swiftly on silk web when player nears, fires plasma web, then reels back up!
+      if (e.aiState === 'PATROL') {
+        e.y = e.baseY + Math.sin(STATE.time * 3 + e.x) * 0.22;
+        if (distP < 6.8) {
+          e.aiState = 'DROP';
+          e.aiTimer = 0.85;
+        }
+      } else if (e.aiState === 'DROP') {
+        e.y -= 11.5 * dt;
+        if (e.y <= 1.05) {
+          e.y = 1.05;
+          e.aiState = 'WAIT';
+          e.aiTimer = 0.9;
+          const dir = dxP >= 0 ? 1 : -1;
+          spawnEnemyProjectile3D(e.x + dir * 0.6, e.y + 0.45, dir * 8.4, 0, 'web_orb', 0);
+          AudioFX.hit();
+        }
+      } else if (e.aiState === 'WAIT') {
+        e.aiTimer -= dt;
+        if (e.aiTimer <= 0) e.aiState = 'REEL';
+      } else if (e.aiState === 'REEL') {
+        e.y += 4.8 * dt;
+        if (e.y >= e.baseY) {
+          e.y = e.baseY;
+          e.aiState = 'PATROL';
+        }
+      }
+      if (p.legs) p.legs.rotation.z = Math.sin(STATE.time * 12 + e.x) * 0.14;
+      e.mesh.position.set(e.x, e.y, 0);
+
+    } else {
+      e.x += e.vx * dt;
+      if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+      if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
+      e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * 6 + e.x)) * 0.14, 0);
+    }
+
+    // Player vs Themed Enemy collision
+    if (Math.abs(player.x - e.x) < 1.05 && Math.abs((player.y + 0.65) - (e.y + 0.65)) < 1.0) {
+      const isStomp = (player.vy < -1.8 && player.y > e.y + 0.45);
+      if (player.dashTimer > 0 || player.burstTimer > 0) {
         e.alive = false; e.mesh.visible = false;
-        player.vy = 11.5; player.jumpsLeft = 2;
-        addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+        player.vy = 10.5; player.jumpsLeft = 2;
+        addScoreAndCoins(220); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
         AudioFX.hit(); spawnParticles3D(e.x, e.y + 0.6, 16, [0xa855f7, 0xfde047, 0xf97316], 3, 7.5, 0.5);
         updateHUD();
-      } else damagePlayer(1);
+      } else if (isStomp) {
+        if (e.spiky) {
+          // Spiky Fire Dragon hurts if stomped directly!
+          player.vy = 9.5;
+          damagePlayer(1);
+          showTip('⚠️ มังกรเต่าหนามมีหนามบนหลัง! ห้ามเหยียบ ให้ยิงโจมตีหรือพุ่งไฟใส่แทน', 2.8);
+        } else if (e.kind === 'shell_turtle' && e.aiState !== 'SHELL_SPIN') {
+          e.aiState = 'SHELL_SPIN';
+          e.vx = (player.x < e.x ? 1 : -1) * 9.5;
+          if (p.head) p.head.visible = false;
+          if (p.limbs) p.limbs.visible = false;
+          player.vy = 11.5; player.jumpsLeft = 2;
+          AudioFX.hit();
+        } else {
+          e.alive = false; e.mesh.visible = false;
+          player.vy = 11.5; player.jumpsLeft = 2;
+          addScoreAndCoins(220); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+          AudioFX.hit(); spawnParticles3D(e.x, e.y + 0.6, 16, [0xa855f7, 0xfde047, 0xf97316], 3, 7.5, 0.5);
+          updateHUD();
+        }
+      } else {
+        damagePlayer(1);
+      }
+    }
+  }
+
+  // Enemy Projectiles update & collision
+  for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+    const ep = enemyProjectiles[i];
+    ep.vy -= (ep.gravity || 0) * dt;
+    ep.x += ep.vx * dt;
+    ep.y += ep.vy * dt;
+    ep.life -= dt;
+    ep.mesh.position.set(ep.x, ep.y, 0);
+    ep.mesh.rotation.z += dt * 8;
+    ep.mesh.rotation.y += dt * 6;
+
+    let remove = ep.life <= 0 || ep.y < -1.5;
+    if (!remove && Math.hypot(ep.x - player.x, ep.y - (player.y + 0.72)) < ep.r + 0.55) {
+      if (player.dashTimer > 0 || player.burstTimer > 0) {
+        spawnParticles3D(ep.x, ep.y, 8, [0xfde047, 0xffffff], 2, 6, 0.35);
+      } else {
+        damagePlayer(1);
+      }
+      remove = true;
+    }
+    if (remove) {
+      worldGroup.remove(ep.mesh);
+      enemyProjectiles.splice(i, 1);
     }
   }
 

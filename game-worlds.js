@@ -55,6 +55,7 @@ const player = {
   hp: 5, maxHp: 5,
   onGround: false, coyoteTimer: 0, jumpBufferTimer: 0, jumpsLeft: 2,
   dashTimer: 0, dashCooldown: 0, starCooldown: 0, invulnTimer: 0, burstTimer: 0,
+  trappedBubble: 0, frozenHits: 0, shieldTipCd: 0,
   squashX: 1, squashY: 1
 };
 
@@ -81,6 +82,12 @@ let snowRollers = [];
 let diagonalMeteors = [];
 let meteorBlasts = [];
 let crystals = [];
+let bossBubbles = [];
+let bossLavaMesh = null;
+let bossPoisonMesh = null;
+let bossShieldMesh = null;
+let bossTeslaBeams = [];
+let enemyProjectiles = [];
 let lightningStrikes = [];
 let electricWaves = [];
 let boss = null;
@@ -92,6 +99,8 @@ function clearWorld() {
   meteors = []; lavaRocks = []; icicles = []; snowFlakes = []; lightningStrikes = []; electricWaves = [];
   bounceMushrooms = []; poisonMushrooms = []; leapingFish = []; fireUpdrafts = []; teslaCoils = []; snowRollers = [];
   diagonalMeteors = []; meteorBlasts = []; crystals = [];
+  bossBubbles = []; bossLavaMesh = null; bossPoisonMesh = null; bossShieldMesh = null; bossTeslaBeams = [];
+  enemyProjectiles = [];
   boss = null;
   lightningFlashEl.classList.add('hidden');
 }
@@ -249,18 +258,380 @@ function addCoins3D(spots, respawnable = false) {
   });
 }
 
-function addEnemies3D(specs, colorHex) {
-  specs.forEach(([ex, minX, maxX, vx]) => {
-    const eg = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.05, 1.05), new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3 }));
-    body.position.y = 0.52; body.castShadow = true;
-    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+// ============================================================
+// 7 Handcrafted Themed 3D Enemies & Enemy Projectile System
+// ============================================================
+function spawnEnemyProjectile3D(x, y, vx, vy, kind = 'fireball', gravity = 0) {
+  const g = new THREE.Group();
+  let r = 0.38;
+  if (kind === 'fireball') {
+    const outer = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 0.95, roughness: 0.2 })
+    );
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
+    );
+    g.add(outer, core);
+    r = 0.42;
+  } else if (kind === 'solar_arc') {
+    const orb = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.36, 1),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.9, roughness: 0.15 })
+    );
+    g.add(orb);
+    r = 0.36;
+  } else if (kind === 'chill_breath') {
+    const mist = new THREE.Mesh(
+      new THREE.SphereGeometry(0.38, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0xa855f7, emissiveIntensity: 0.85, transparent: true, opacity: 0.78 })
+    );
+    g.add(mist);
+    r = 0.38;
+  } else if (kind === 'spark_orb') {
+    const sp = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.32, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x38bdf8, emissiveIntensity: 1.0, roughness: 0.1 })
+    );
+    g.add(sp);
+    r = 0.32;
+  } else if (kind === 'web_orb') {
+    const wb = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.36, 0),
+      new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x9333ea, emissiveIntensity: 0.85, wireframe: false, roughness: 0.2 })
+    );
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.05, 6, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf5f3ff, transparent: true, opacity: 0.8 })
+    );
+    g.add(wb, ring);
+    r = 0.38;
+  }
+  g.position.set(x, y, 0);
+  worldGroup.add(g);
+  enemyProjectiles.push({ x, y, vx, vy, r, kind, gravity, life: 3.4, mesh: g });
+}
+
+function createThemedEnemy3D(kind) {
+  const g = new THREE.Group();
+  const parts = {};
+
+  if (kind === 'angry_shroom') {
+    // 1. Angry Spotted Mushroom (Brown cap + cream spots + angry face + brown shoes)
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.50, 0.68, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfde2c4, roughness: 0.55 })
+    );
+    stem.position.y = 0.52; stem.castShadow = true;
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.76, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.MeshStandardMaterial({ color: 0x7c3416, roughness: 0.42 })
+    );
+    cap.position.y = 0.78; cap.castShadow = true;
+    const spotMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
+    [[0, 1.38, 0.36], [-0.46, 1.12, 0.48], [0.46, 1.12, 0.48], [-0.55, 1.05, -0.35], [0.55, 1.05, -0.35]].forEach(([sx, sy, sz]) => {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), spotMat);
+      sp.scale.set(1, 0.75, 0.7); sp.position.set(sx, sy, sz); g.add(sp);
+    });
+    // Angry eyes & furrowed brows
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1c0a00 });
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), eyeMat);
     const e2 = e1.clone();
-    e1.position.set(-0.24, 0.62, 0.54); e2.position.set(0.24, 0.62, 0.54);
-    eg.add(body, e1, e2);
-    eg.position.set(ex, 0, 0);
+    e1.position.set(-0.18, 0.58, 0.44); e2.position.set(0.18, 0.58, 0.44);
+    const browMat = new THREE.MeshBasicMaterial({ color: 0x3b1506 });
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), browMat);
+    const b2 = b1.clone();
+    b1.position.set(-0.18, 0.70, 0.48); b1.rotation.z = -0.35;
+    b2.position.set(0.18, 0.70, 0.48); b2.rotation.z = 0.35;
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.05, 0.05), browMat);
+    mouth.position.set(0, 0.38, 0.47);
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x7c3416, roughness: 0.4 });
+    const footL = new THREE.Mesh(new THREE.SphereGeometry(0.21, 10, 8), shoeMat);
+    const footR = footL.clone();
+    footL.scale.set(1.2, 0.75, 1.35); footR.scale.set(1.2, 0.75, 1.35);
+    footL.position.set(-0.24, 0.14, 0.05); footR.position.set(0.24, 0.14, 0.05);
+    g.add(stem, cap, e1, e2, b1, b2, mouth, footL, footR);
+    parts.footL = footL; parts.footR = footR; parts.cap = cap;
+
+  } else if (kind === 'shell_turtle') {
+    // 2. Green Shell Turtle (Upright turtle that retracts into spinning shell!)
+    const shellGrp = new THREE.Group();
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.62, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.3 })
+    );
+    shell.scale.set(0.95, 1.05, 0.92);
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.56, 0.10, 8, 18),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
+    );
+    rim.rotation.y = Math.PI / 2;
+    const belly = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.45 })
+    );
+    belly.position.set(0.22, -0.02, 0); belly.scale.set(0.65, 0.95, 0.85);
+    shellGrp.add(shell, rim, belly);
+    shellGrp.position.y = 0.68; shellGrp.castShadow = true;
+
+    const headGrp = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd59c, roughness: 0.5 });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), skinMat);
+    head.position.set(0.22, 1.34, 0);
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), new THREE.MeshBasicMaterial({ color: 0x2c1104 }));
+    const e2 = e1.clone();
+    e1.position.set(0.46, 1.40, 0.16); e2.position.set(0.46, 1.40, -0.16);
+    headGrp.add(head, e1, e2);
+
+    const limbsGrp = new THREE.Group();
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.42, 8), skinMat);
+    const legR = legL.clone();
+    legL.position.set(0.08, 0.21, 0.22); legR.position.set(0.08, 0.21, -0.22);
+    const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.36, 8), skinMat);
+    const armR = armL.clone();
+    armL.position.set(0.32, 0.72, 0.38); armL.rotation.z = 0.4;
+    armR.position.set(0.32, 0.72, -0.38); armR.rotation.z = 0.4;
+    limbsGrp.add(legL, legR, armL, armR);
+
+    g.add(shellGrp, headGrp, limbsGrp);
+    parts.shell = shellGrp; parts.head = headGrp; parts.limbs = limbsGrp;
+    parts.legL = legL; parts.legR = legR;
+
+  } else if (kind === 'fire_dragon') {
+    // 3. Spiky Fire Koopa-Dragon (Orange body + dark-green spiky shell + horns + spiked collar)
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.68, 14, 12), bodyMat);
+    body.scale.set(1.05, 1.0, 0.95); body.position.set(0.05, 0.78, 0); body.castShadow = true;
+    const belly = new THREE.Mesh(
+      new THREE.SphereGeometry(0.50, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
+    );
+    belly.position.set(0.36, 0.74, 0); belly.scale.set(0.65, 0.9, 0.82);
+
+    // Spiky Green Shell
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.74, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.38 })
+    );
+    shell.position.set(-0.26, 0.92, 0); shell.scale.set(0.9, 1.05, 0.95);
+    const shellRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.66, 0.10, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 })
+    );
+    shellRim.position.set(-0.22, 0.92, 0); shellRim.rotation.y = Math.PI / 2;
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.25 });
+    [[-0.65, 1.50, 0, 0.55], [-0.88, 1.12, 0.32, 1.15], [-0.88, 1.12, -0.32, 1.15], [-0.45, 1.66, 0.22, 0.25], [-0.45, 1.66, -0.22, 0.25]].forEach(([sx, sy, sz, rz]) => {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.42, 7), spikeMat);
+      sp.position.set(sx, sy, sz); sp.rotation.z = rz; g.add(sp);
+    });
+
+    // Head + Horns + Spiked Collar
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), bodyMat);
+    head.position.set(0.46, 1.44, 0);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.26, 0.42), new THREE.MeshStandardMaterial({ color: 0xfcd59c, roughness: 0.5 }));
+    snout.position.set(0.76, 1.34, 0);
+    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.38, 7), spikeMat);
+    const hornR = hornL.clone();
+    hornL.position.set(0.36, 1.88, 0.24); hornL.rotation.z = -0.3;
+    hornR.position.set(0.36, 1.88, -0.24); hornR.rotation.z = -0.3;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.08, 8, 14), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.35 }));
+    collar.position.set(0.34, 1.16, 0); collar.rotation.x = Math.PI / 2;
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    const eyeR = eyeL.clone();
+    eyeL.position.set(0.76, 1.56, 0.20); eyeR.position.set(0.76, 1.56, -0.20);
+    const mouthGlow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.0 })
+    );
+    mouthGlow.position.set(0.95, 1.30, 0);
+
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.48, 8), bodyMat);
+    const legR = legL.clone();
+    legL.position.set(0.12, 0.24, 0.30); legR.position.set(0.12, 0.24, -0.30);
+    g.add(body, belly, shell, shellRim, head, snout, hornL, hornR, collar, eyeL, eyeR, mouthGlow, legL, legR);
+    parts.mouthGlow = mouthGlow; parts.legL = legL; parts.legR = legR;
+
+  } else if (kind === 'chill_ghost') {
+    // 4. Spectral Chill Ghost / Boo (White spherical ghost + fangs + clawed hands)
+    const ghostMat = new THREE.MeshStandardMaterial({ color: 0xf0f9ff, emissive: 0x38bdf8, emissiveIntensity: 0.28, roughness: 0.2, transparent: true, opacity: 0.94 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 14), ghostMat);
+    body.position.y = 0.72; body.castShadow = true;
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.55, 8), ghostMat);
+    tail.position.set(-0.62, 0.42, 0); tail.rotation.z = 1.1;
+    const handL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), ghostMat);
+    const handR = handL.clone();
+    handL.scale.set(1.3, 0.75, 0.8); handR.scale.set(1.3, 0.75, 0.8);
+    handL.position.set(0.55, 0.82, 0.56); handR.position.set(0.55, 0.82, -0.56);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 8), eyeMat);
+    const e2 = e1.clone();
+    e1.position.set(0.58, 0.94, 0.22); e2.position.set(0.58, 0.94, -0.22);
+    const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshBasicMaterial({ color: 0x1e1b4b }));
+    mouth.scale.set(0.55, 0.9, 1.15); mouth.position.set(0.56, 0.56, 0);
+    const fangMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 5), fangMat);
+    const f2 = f1.clone();
+    f1.position.set(0.70, 0.68, 0.16); f1.rotation.z = Math.PI;
+    f2.position.set(0.70, 0.68, -0.16); f2.rotation.z = Math.PI;
+    g.add(body, tail, handL, handR, e1, e2, mouth, f1, f2);
+    parts.ghostMat = ghostMat; parts.handL = handL; parts.handR = handR;
+
+  } else if (kind === 'sock_spider') {
+    // 5. Striped Sock Jumping Spider (Orange face + Red/Blue striped abdomen + 6 socked legs)
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.4 })
+    );
+    head.position.set(0.28, 0.56, 0); head.castShadow = true;
+    const abd = new THREE.Mesh(
+      new THREE.SphereGeometry(0.58, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
+    );
+    abd.position.set(-0.34, 0.68, 0); abd.castShadow = true;
+    const stripe = new THREE.Mesh(
+      new THREE.TorusGeometry(0.55, 0.12, 8, 16),
+      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35 })
+    );
+    stripe.position.set(-0.34, 0.68, 0); stripe.rotation.y = Math.PI / 2;
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), new THREE.MeshBasicMaterial({ color: 0x1c0a00 }));
+    const e2 = e1.clone();
+    e1.position.set(0.68, 0.64, 0.16); e2.position.set(0.68, 0.64, -0.16);
+    const legsGrp = new THREE.Group();
+    const legMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 });
+    const sockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+    const toeMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 });
+    [-0.25, 0.05, 0.35].forEach((lx) => {
+      [-1, 1].forEach((side) => {
+        const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.52, 6), legMat);
+        lg.position.set(lx, 0.30, side * 0.52); lg.rotation.x = side * 0.42;
+        const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.20, 6), sockMat);
+        sock.position.set(lx, 0.14, side * 0.62);
+        const toe = new THREE.Mesh(new THREE.SphereGeometry(0.095, 6, 6), toeMat);
+        toe.position.set(lx, 0.06, side * 0.66);
+        legsGrp.add(lg, sock, toe);
+      });
+    });
+    g.add(head, abd, stripe, e1, e2, legsGrp);
+    parts.legs = legsGrp;
+
+  } else if (kind === 'sun_flower') {
+    // 6. Solar Fire Flower (Green stem & leaves + glowing orange face + yellow/red fire petals)
+    const greenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.45 });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.95, 10), greenMat);
+    stem.position.y = 0.48;
+    const leafL = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), greenMat);
+    const leafR = leafL.clone();
+    leafL.scale.set(1.4, 0.35, 0.8); leafL.position.set(-0.38, 0.34, 0); leafL.rotation.z = 0.35;
+    leafR.scale.set(1.4, 0.35, 0.8); leafR.position.set(0.38, 0.34, 0); leafR.rotation.z = -0.35;
+
+    const headGrp = new THREE.Group();
+    headGrp.position.y = 1.25;
+    const face = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.4, roughness: 0.3 })
+    );
+    face.scale.set(1.0, 1.0, 0.58);
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0x1c0a00 }));
+    const e2 = e1.clone();
+    e1.position.set(-0.15, 0.08, 0.25); e2.position.set(0.15, 0.08, 0.25);
+    const petalGrp = new THREE.Group();
+    const petalMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xef4444, emissiveIntensity: 0.55, roughness: 0.25 });
+    for (let p = 0; p < 10; p++) {
+      const ang = (p / 10) * Math.PI * 2;
+      const pet = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 6), petalMat);
+      pet.position.set(Math.cos(ang) * 0.58, Math.sin(ang) * 0.58, -0.04);
+      pet.rotation.z = ang - Math.PI / 2;
+      petalGrp.add(pet);
+    }
+    headGrp.add(face, e1, e2, petalGrp);
+    g.add(stem, leafL, leafR, headGrp);
+    parts.head = headGrp; parts.petals = petalGrp;
+
+  } else if (kind === 'web_spider') {
+    // 7. Purple Hanging Spider (Purple spotted body + orange boots + vertical silk web thread)
+    const purpMat = new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x581c87, emissiveIntensity: 0.25, roughness: 0.35 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.56, 14, 12), purpMat);
+    body.position.y = 0.56; body.castShadow = true;
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.35 }));
+    face.position.set(0, 0.36, 0.36);
+    const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.10, 8, 8), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+    const e2 = e1.clone();
+    e1.position.set(-0.14, 0.42, 0.68); e2.position.set(0.14, 0.42, 0.68);
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+    const legsGrp = new THREE.Group();
+    [-1, 1].forEach((side) => {
+      [0.25, 0.52, 0.78].forEach((ly, idx) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.58, 6), purpMat);
+        leg.position.set(side * 0.62, ly - 0.12, 0); leg.rotation.z = side * (0.65 + idx * 0.25);
+        const boot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), bootMat);
+        boot.position.set(side * 0.86, ly - 0.28, 0.05);
+        legsGrp.add(leg, boot);
+      });
+    });
+    // Vertical white silk web line stretching upward
+    const webLine = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 12, 6),
+      new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.82 })
+    );
+    webLine.position.set(0, 6.6, 0);
+    g.add(body, face, e1, e2, legsGrp, webLine);
+    parts.legs = legsGrp; parts.webLine = webLine;
+  }
+
+  return { group: g, parts };
+}
+
+function getStageEnemyRoster() {
+  if (STATE.mode === 'PLAY_STAGE1') return ['angry_shroom', 'sun_flower'];
+  if (STATE.mode === 'PLAY_STAGE2') return ['shell_turtle'];
+  if (STATE.mode === 'PLAY_STAGE3') return ['fire_dragon', 'sun_flower'];
+  if (STATE.mode === 'PLAY_STAGE4') return ['sock_spider', 'web_spider'];
+  if (STATE.mode === 'PLAY_STAGE5') return ['chill_ghost'];
+  if (STATE.mode === 'PLAY_STAGE6') return ['web_spider', 'chill_ghost'];
+  return ['angry_shroom'];
+}
+
+function addEnemies3D(specs, colorHex) {
+  const roster = getStageEnemyRoster();
+  specs.forEach(([ex, minX, maxX, vx], idx) => {
+    const kind = roster[idx % roster.length];
+    const { group: eg, parts } = createThemedEnemy3D(kind);
+    let startY = 0;
+    let baseVx = vx;
+    let hp = 2;
+    let spiky = false;
+
+    if (kind === 'sun_flower') {
+      baseVx = 0;
+      hp = 2;
+    } else if (kind === 'fire_dragon') {
+      baseVx = vx * 0.65;
+      hp = 3;
+      spiky = true;
+    } else if (kind === 'chill_ghost') {
+      startY = 2.6;
+      baseVx = vx * 0.7;
+      hp = 2;
+    } else if (kind === 'web_spider') {
+      startY = 5.6;
+      baseVx = 0;
+      hp = 2;
+    } else if (kind === 'sock_spider') {
+      baseVx = vx * 0.75;
+      hp = 2;
+    }
+
+    eg.position.set(ex, startY, 0);
     worldGroup.add(eg);
-    enemies.push({ x: ex, y: 0, w: 1.15, h: 1.05, minX, maxX, vx, hp: 2, alive: true, mesh: eg });
+    enemies.push({
+      x: ex, y: startY, baseY: startY, w: 1.2, h: 1.25,
+      minX, maxX, vx: baseVx, baseSpeed: Math.abs(baseVx || 3.2), vy: 0,
+      hp, maxHp: hp, alive: true, spiky, kind,
+      aiState: 'PATROL', aiTimer: 1.0 + (idx % 3) * 0.65,
+      shootTimer: 1.5 + (idx % 3) * 0.7, facing: baseVx >= 0 ? 1 : -1,
+      mesh: eg, parts
+    });
   });
 }
 
@@ -1352,9 +1723,11 @@ function setupBossStage(theme = 'MUSHROOM') {
   heroMesh.visible = true;
 
   addPlatform3D(-13, 0, 26, 3.5, cfg.ground);
-  addPlatform3D(-9.5, 3.3, 4.4, 0.7, cfg.plat);
-  addPlatform3D(-2.2, 5.5, 4.4, 0.7, cfg.plat);
-  addPlatform3D(5.1, 3.3, 4.4, 0.7, cfg.plat);
+  const pH1 = (theme === 'FIRE') ? 4.1 : 3.3;
+  const pH2 = (theme === 'FIRE') ? 6.1 : 5.5;
+  addPlatform3D(-9.5, pH1, 4.6, 0.7, cfg.plat);
+  addPlatform3D(-2.3, pH2, 4.6, 0.7, cfg.plat);
+  addPlatform3D(4.9, pH1, 4.6, 0.7, cfg.plat);
 
   if (theme === 'MUSHROOM') {
     addSpring3D(-11.2); addSpring3D(11.2);
@@ -1392,8 +1765,58 @@ function setupBossStage(theme = 'MUSHROOM') {
   boss = {
     x: 6.5, y: 0, w: 2.6, h: 3.2, vx: 0, vy: 0,
     hp: cfg.hp, maxHp: cfg.hp, theme,
+    phaseNum: 1, vulnerable: true,
+    p2State: 'ATTACK', p2Timer: 4.0, p2SubTimer: 0, lavaY: -1.2,
     state: 'INTRO', timer: 1.2, hurtTimer: 0, facing: -1, mesh: bMesh
   };
+  player.trappedBubble = 0;
+  player.frozenHits = 0;
+
+  // Translucent Boss Invulnerability Shield Sphere (visible during Phase-2 shielded phases)
+  bossShieldMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(2.35, 20, 16),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, wireframe: true })
+  );
+  bossShieldMesh.visible = false;
+  worldGroup.add(bossShieldMesh);
+
+  // Theme-specific Phase-2 Arena Props
+  if (theme === 'MUSHROOM') {
+    bossPoisonMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(4.6, 20, 14),
+      new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.34, side: THREE.DoubleSide })
+    );
+    bossPoisonMesh.visible = false;
+    worldGroup.add(bossPoisonMesh);
+  } else if (theme === 'FIRE') {
+    bossLavaMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(28, 4.4, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xdc2626, emissiveIntensity: 0.9, roughness: 0.25, transparent: true, opacity: 0.9 })
+    );
+    bossLavaMesh.position.set(0, -3.5, 0);
+    bossLavaMesh.visible = false;
+    worldGroup.add(bossLavaMesh);
+  } else if (theme === 'THUNDER') {
+    // 2 Arena-spanning Tesla Laser Beams for Phase 2!
+    [
+      { x1: -12.5, y1: 1.35, x2: 12.5, y2: 1.35 },
+      { x1: -12.5, y1: 4.7,  x2: 12.5, y2: 2.3 }
+    ].forEach((bDef) => {
+      const dx = bDef.x2 - bDef.x1, dy = bDef.y2 - bDef.y1;
+      const dist = Math.hypot(dx, dy);
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, dist, 8),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 })
+      );
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, dist, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      beam.add(core);
+      beam.position.set((bDef.x1 + bDef.x2) / 2, (bDef.y1 + bDef.y2) / 2, 0);
+      beam.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+      beam.visible = false;
+      worldGroup.add(beam);
+      bossTeslaBeams.push({ ...bDef, beam, active: false });
+    });
+  }
 
   bossNameEl.textContent = cfg.title;
   bossHud.classList.remove('hidden');
@@ -1496,6 +1919,310 @@ function spawnBossShockwavePair(cx, color, speed = 10.5, height = 0.78) {
   });
 }
 
+
+function enterBossPhase2() {
+  if (!boss) return;
+  boss.phaseNum = 2;
+  boss.hp = boss.maxHp;
+  boss.vulnerable = true;
+  boss.p2State = 'ATTACK';
+  boss.p2Timer = 4.5;
+  boss.p2SubTimer = 0.5;
+  boss.lavaY = -1.2;
+  boss.mesh.scale.set(1.16, 1.16, 1.16);
+  player.hp = Math.min(player.maxHp, player.hp + 1);
+  player.invulnTimer = Math.max(player.invulnTimer, 1.5);
+  AudioFX.portal();
+  AudioFX.bossSlam();
+  addShake(0.45, 0.45);
+  vibrateGamepad(280, 0.7, 1.0);
+  spawnParticles3D(boss.x, boss.y + 1.8, 45, [0xf43f5e, 0xfde047, 0xe879f9, 0x38bdf8, 0xffffff], 4, 13, 0.95);
+
+  const p2Tips = {
+    MUSHROOM: '☠️ ร่าง 2! ราชาเห็ดปล่อยควันพิษรอบตัว — หลบควันพิษ รอจังหวะบอสเหนื่อยแล้วค่อยโจมตี!',
+    FIRE:     '🌋 ร่าง 2! ยักษ์ภูเขาไฟทุบพื้นเรียกทะเลลาวาสูงขึ้น — รีบโดดขึ้นแท่นสูง รอลาวาลดแล้วโจมตี!',
+    WATER:    '🫧 ร่าง 2! เจ้าสมุทรยิงฟองสบู่กักขัง — ถ้าติดฟองสบู่ลอยขึ้น ให้กดโจมตี (X/Y) รัวๆ เพื่อแตกฟอง!',
+    THUNDER:  '⚡ ร่าง 2! จักรพรรดิสายฟ้าเปิดเสา Tesla ยิงขวางลาน — หลบเส้นสายฟ้า รอไฟดับแล้วค่อยโจมตี!',
+    ICE:      '🥶 ร่าง 2! จักรพรรดิน้ำแข็งปล่อยพายุหิมะแช่แข็ง — ถ้าโดนแข็งให้กดกระโดด (Space/B) รัวๆ!',
+    SPACE:    '☄️ ร่าง 2! จักรพรรดิอวกาศเรียกฝนอุกกาบาตรัวๆ — หลบจนกว่าฝนอุกกาบาตจะหยุดแล้วค่อยโจมตี!'
+  };
+  showTip(p2Tips[boss.theme] || '🔥 บอสเข้าสู่ร่างที่ 2 แล้ว!', 5.2);
+  updateHUD();
+}
+
+function spawnBossBubble3D(x, y) {
+  const g = new THREE.Group();
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(0.85, 18, 14),
+    new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 0.45, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55 })
+  );
+  const shine = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
+  );
+  shine.position.set(-0.32, 0.35, 0.55);
+  g.add(sphere, shine);
+  g.position.set(x, y, 0);
+  worldGroup.add(g);
+  bossBubbles.push({ x, y, life: 5.5, mesh: g });
+}
+
+function updateBossPhase2(dt) {
+  const theme = boss.theme;
+  boss.p2Timer -= dt;
+  boss.p2SubTimer -= dt;
+
+  // Update invulnerability shield visual
+  if (bossShieldMesh) {
+    bossShieldMesh.visible = !boss.vulnerable;
+    if (bossShieldMesh.visible) {
+      bossShieldMesh.position.set(boss.x, boss.y + 1.6, 0);
+      bossShieldMesh.rotation.y += dt * 3.0;
+      bossShieldMesh.rotation.x += dt * 1.5;
+    }
+  }
+
+  // 1. MUSHROOM PHASE 2: Poison Cloud Aura (invulnerable) <-> Exhausted (vulnerable!)
+  if (theme === 'MUSHROOM') {
+    if (boss.p2State === 'ATTACK') {
+      boss.vulnerable = false;
+      boss.x += boss.facing * 4.2 * dt;
+      boss.x = Math.max(-9.5, Math.min(9.5, boss.x));
+      boss.y = Math.abs(Math.sin(STATE.time * 5)) * 0.4;
+      boss.mesh.scale.set(1.16, 1.16, 1.16);
+      if (bossPoisonMesh) {
+        bossPoisonMesh.visible = true;
+        bossPoisonMesh.position.set(boss.x, boss.y + 1.5, 0);
+        const s = 0.92 + Math.sin(STATE.time * 8) * 0.12;
+        bossPoisonMesh.scale.setScalar(s);
+      }
+      if (Math.random() < 0.45) {
+        spawnParticles3D(boss.x + (Math.random() - 0.5) * 6.5, boss.y + 0.5 + Math.random() * 3.2, 2, [0x84cc16, 0xa855f7], 1.2, 3.8, 0.5);
+      }
+      // Poison cloud hurts player inside radius 4.4
+      if (Math.hypot(player.x - boss.x, (player.y + 0.7) - (boss.y + 1.5)) < 4.35) {
+        damagePlayer(1);
+      }
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'EXHAUSTED';
+        boss.p2Timer = 3.5;
+        boss.vulnerable = true;
+        if (bossPoisonMesh) bossPoisonMesh.visible = false;
+        showTip('💥 ราชาเห็ดเหนื่อยหยุดปล่อยพิษแล้ว! รีบโจมตีเลย!', 2.6);
+      }
+    } else {
+      boss.vulnerable = true;
+      boss.y = 0;
+      boss.mesh.scale.set(1.24, 0.84 + Math.sin(STATE.time * 12) * 0.05, 1.16);
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'ATTACK';
+        boss.p2Timer = 4.4;
+        AudioFX.bossSlam();
+        showTip('☠️ ราชาเห็ดปล่อยควันพิษรอบตัวอีกแล้ว! รีบกระโดดหลบ!', 2.4);
+      }
+    }
+  }
+
+  // 2. FIRE PHASE 2: Slam -> Rising Lava Floor (get to high platforms!) -> Lava Recedes (vulnerable!)
+  else if (theme === 'FIRE') {
+    if (boss.p2State === 'ATTACK') {
+      boss.vulnerable = false;
+      boss.x += (0 - boss.x) * Math.min(1, dt * 3);
+      boss.y += (5.2 - boss.y) * Math.min(1, dt * 3);
+      if (bossLavaMesh) {
+        bossLavaMesh.visible = true;
+        boss.lavaY = Math.min(3.55, boss.lavaY + dt * 1.45);
+        bossLavaMesh.position.set(0, boss.lavaY - 2.2, 0);
+        if (Math.random() < 0.4) spawnParticles3D((Math.random() - 0.5) * 22, boss.lavaY, 1, [0xf97316, 0xfde047], 1.5, 4.5, 0.45);
+        if (player.y < boss.lavaY - 0.15) {
+          damagePlayer(1);
+          player.vy = 14.5; // bounce player upward out of lava
+        }
+      }
+      if (boss.p2SubTimer <= 0) {
+        boss.p2SubTimer = 1.4;
+        spawnLavaRock3D(Math.max(-9.5, Math.min(9.5, player.x)), 0.72);
+      }
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'VULNERABLE';
+        boss.p2Timer = 3.8;
+        boss.vulnerable = true;
+        showTip('💥 ลาวากำลังลดระดับแล้ว! ลงมาโจมตีบอสเลย!', 2.6);
+      }
+    } else {
+      boss.vulnerable = true;
+      boss.y += (0 - boss.y) * Math.min(1, dt * 5);
+      if (bossLavaMesh) {
+        boss.lavaY = Math.max(-1.6, boss.lavaY - dt * 2.8);
+        bossLavaMesh.position.set(0, boss.lavaY - 2.2, 0);
+        if (boss.lavaY <= -1.4) bossLavaMesh.visible = false;
+      }
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'ATTACK';
+        boss.p2Timer = 5.0;
+        boss.p2SubTimer = 1.1;
+        AudioFX.explode(); addShake(0.4, 0.4);
+        showTip('🌋 บอสทุบพื้น! ลาวากำลังลอยสูงขึ้น รีบกระโดดขึ้นแท่นสูง!', 2.8);
+      }
+    }
+  }
+
+  // 3. WATER PHASE 2: Fires homing Giant Bubbles that trap & float the player (shoot to pop!)
+  else if (theme === 'WATER') {
+    boss.vulnerable = true;
+    boss.phase = (boss.phase || 0) + dt * 2.5;
+    boss.x += (Math.sin(boss.phase * 0.8) * 8.5 - boss.x) * Math.min(1, dt * 3.5);
+    boss.y += ((2.8 + Math.sin(boss.phase * 1.7) * 1.4) - boss.y) * Math.min(1, dt * 4.0);
+    if (boss.p2SubTimer <= 0) {
+      boss.p2SubTimer = 2.1;
+      spawnBossBubble3D(boss.x, boss.y + 1.4);
+      AudioFX.geyser();
+    }
+    if (boss.p2Timer <= 0) {
+      boss.p2Timer = 3.6;
+      spawnBossShockwavePair(boss.x, 0x06b6d4, 10.8, 1.25);
+    }
+  }
+
+  // 4. THUNDER PHASE 2: Arena Tesla Laser Beams (invulnerable while firing) <-> Cooldown (vulnerable!)
+  else if (theme === 'THUNDER') {
+    if (boss.p2State === 'ATTACK') {
+      boss.vulnerable = false;
+      boss.y = 3.8 + Math.sin(STATE.time * 6) * 0.5;
+      boss.x += (Math.sin(STATE.time * 1.8) * 7.5 - boss.x) * Math.min(1, dt * 3);
+      const charging = boss.p2Timer > 3.55;
+      bossTeslaBeams.forEach((tb, idx) => {
+        if (charging) {
+          tb.active = false;
+          tb.beam.visible = Math.floor(STATE.time * 24) % 2 === 0;
+          tb.beam.scale.set(0.35, 1, 0.35);
+        } else {
+          tb.active = true;
+          tb.beam.visible = true;
+          const sc = 0.9 + Math.sin(STATE.time * 50 + idx) * 0.35;
+          tb.beam.scale.set(sc, 1, sc);
+          // Point-to-segment collision with player
+          const px = player.x, py = player.y + 0.7;
+          const vx = tb.x2 - tb.x1, vy = tb.y2 - tb.y1;
+          const lenSq = Math.max(0.01, vx * vx + vy * vy);
+          const proj = Math.max(0, Math.min(1, ((px - tb.x1) * vx + (py - tb.y1) * vy) / lenSq));
+          if (Math.hypot(px - (tb.x1 + proj * vx), py - (tb.y1 + proj * vy)) < 0.72) {
+            damagePlayer(1);
+          }
+        }
+      });
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'COOLDOWN';
+        boss.p2Timer = 3.4;
+        boss.vulnerable = true;
+        bossTeslaBeams.forEach(tb => { tb.active = false; tb.beam.visible = false; });
+        showTip('💥 เสา Tesla หยุดยิงแล้ว! รีบโจมตีจักรพรรดิสายฟ้าเลย!', 2.6);
+      }
+    } else {
+      boss.vulnerable = true;
+      boss.y += (0.5 - boss.y) * Math.min(1, dt * 5);
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'ATTACK';
+        boss.p2Timer = 4.4;
+        AudioFX.lightning();
+        showTip('⚡ เสา Tesla กำลังชาร์จยิงขวางลาน! หาช่องหลบ!', 2.4);
+      }
+    }
+  }
+
+  // 5. ICE PHASE 2: Blizzard Freeze Gust (freezes player -> mash Jump to break out!) + Skating
+  else if (theme === 'ICE') {
+    boss.vulnerable = true;
+    if (!boss.skateDir) boss.skateDir = -1;
+    boss.x += boss.skateDir * 10.5 * dt;
+    if (boss.x <= -9.5) { boss.x = -9.5; boss.skateDir = 1; }
+    if (boss.x >= 9.5) { boss.x = 9.5; boss.skateDir = -1; }
+    boss.y = 0;
+
+    if (boss.p2State === 'ATTACK') {
+      // Swirling blizzard particles across arena
+      if (Math.random() < 0.6) spawnParticles3D((Math.random() - 0.5) * 22, 1 + Math.random() * 8, 2, [0xe0f2fe, 0x7dd3fc, 0xffffff], 2, 7, 0.45);
+      if (boss.p2SubTimer <= 0) {
+        boss.p2SubTimer = 2.8;
+        if (player.frozenHits <= 0 && player.invulnTimer <= 0 && player.burstTimer <= 0) {
+          player.frozenHits = 4;
+          player.vx = 0;
+          AudioFX.iceShatter();
+          vibrateGamepad(160, 0.5, 0.7);
+          showTip('🥶 พายุหิมะแช่แข็งตัวคุณ! กดปุ่มกระโดด (Space / B / A) รัวๆ ให้น้ำแข็งแตก!', 3.6);
+        }
+      }
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'ICICLES';
+        boss.p2Timer = 2.4;
+        for (let m = 0; m < 4; m++) spawnIcicle3D(-8.5 + m * 5.5, 0.65 + m * 0.14);
+      }
+    } else {
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'ATTACK';
+        boss.p2Timer = 4.2;
+        boss.p2SubTimer = 1.2;
+        AudioFX.iceWarn();
+        showTip('❄️ พายุหิมะกำลังพัดมา ระวังถูกแช่แข็ง!', 2.2);
+      }
+    }
+  }
+
+  // 6. SPACE PHASE 2: Rapid Diagonal Meteor Storm (shielded) <-> Storm Clears (vulnerable window!)
+  else if (theme === 'SPACE') {
+    if (boss.p2State === 'ATTACK') {
+      boss.vulnerable = false;
+      boss.phase = (boss.phase || 0) + dt * 2.4;
+      boss.x += (Math.sin(boss.phase) * 8.5 - boss.x) * Math.min(1, dt * 3.5);
+      boss.y += (6.2 - boss.y) * Math.min(1, dt * 4.0);
+      if (boss.p2SubTimer <= 0) {
+        boss.p2SubTimer = 0.46;
+        spawnDiagonalMeteor3D(-9.5 + Math.random() * 19.0);
+      }
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'VULNERABLE';
+        boss.p2Timer = 3.8;
+        boss.vulnerable = true;
+        showTip('💥 อุกกาบาตหยุดตกแล้ว! โจมตีจักรพรรดิอวกาศเลย!', 2.8);
+      }
+    } else {
+      boss.vulnerable = true;
+      boss.y += (2.4 - boss.y) * Math.min(1, dt * 4.5);
+      boss.x += (Math.sin(STATE.time * 1.5) * 4.0 - boss.x) * Math.min(1, dt * 2.5);
+      if (boss.p2Timer <= 0) {
+        boss.p2State = 'ATTACK';
+        boss.p2Timer = 4.8;
+        boss.p2SubTimer = 0.35;
+        AudioFX.lavaDrop();
+        showTip('☄️ ฝนอุกกาบาตถล่มรัวๆ! รีบหลบและรอจังหวะหยุดตก!', 2.6);
+      }
+    }
+  }
+
+  // Update Homing Bubbles (Water Phase 2)
+  for (let i = bossBubbles.length - 1; i >= 0; i--) {
+    const bb = bossBubbles[i];
+    bb.life -= dt;
+    const dx = player.x - bb.x, dy = (player.y + 0.8) - bb.y;
+    const dist = Math.max(0.5, Math.hypot(dx, dy));
+    bb.x += (dx / dist) * 5.2 * dt;
+    bb.y += (dy / dist) * 5.2 * dt;
+    bb.mesh.position.set(bb.x, bb.y, 0);
+    bb.mesh.scale.setScalar(1 + Math.sin(STATE.time * 9 + i) * 0.08);
+    if (dist < 1.15 && player.trappedBubble <= 0 && player.invulnTimer <= 0 && player.burstTimer <= 0) {
+      player.trappedBubble = 3;
+      AudioFX.geyser();
+      vibrateGamepad(140, 0.4, 0.6);
+      showTip('🫧 ติดอยู่ในฟองสบู่! กดปุ่มโจมตี (X / Y) รัวๆ เพื่อยิงให้ฟองสบู่แตก!', 3.8);
+      worldGroup.remove(bb.mesh); bossBubbles.splice(i, 1);
+      continue;
+    }
+    if (bb.life <= 0) { worldGroup.remove(bb.mesh); bossBubbles.splice(i, 1); }
+  }
+
+  boss.mesh.position.set(boss.x, boss.y, 0);
+}
+
 function updateBossAI(dt) {
   if (!boss || STATE.mode !== 'PLAY_BOSS') return;
 
@@ -1531,6 +2258,10 @@ function updateBossAI(dt) {
     }
   }
 
+  if (boss.phaseNum === 2) {
+    updateBossPhase2(dt);
+    return;
+  }
   boss.timer -= dt;
   boss.stepTimer = (boss.stepTimer || 0) - dt;
   const theme = boss.theme;
