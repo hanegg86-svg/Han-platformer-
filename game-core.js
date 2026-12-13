@@ -218,6 +218,27 @@ function detonateBomb3D(bx, by, radius, dmg) {
       addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
     }
   }
+  for (const pm of poisonMushrooms) {
+    if (!pm.alive) continue;
+    if (Math.hypot(pm.x - bx, (pm.y + 0.6) - by) <= radius + pm.r) {
+      pm.alive = false; pm.mesh.visible = false;
+      addScoreAndCoins(100); STATE.starEnergy = Math.min(100, STATE.starEnergy + 12);
+    }
+  }
+  for (const fish of leapingFish) {
+    if (!fish.alive) continue;
+    if (Math.hypot(fish.x - bx, fish.y - by) <= radius + 0.8) {
+      fish.hp -= dmg;
+      if (fish.hp <= 0) { fish.alive = false; fish.mesh.visible = false; addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20); }
+    }
+  }
+  for (const sr of snowRollers) {
+    if (!sr.alive) continue;
+    if (Math.hypot(sr.x - bx, sr.y - by) <= radius + sr.r) {
+      sr.hp -= dmg;
+      if (sr.hp <= 0) { sr.alive = false; sr.mesh.visible = false; AudioFX.iceShatter(); addScoreAndCoins(180); STATE.starEnergy = Math.min(100, STATE.starEnergy + 18); }
+    }
+  }
   for (let k = icicles.length - 1; k >= 0; k--) {
     const ic = icicles[k];
     if (ic.warnTimer > 0) continue;
@@ -302,10 +323,11 @@ function doStarlightBurst() {
   updateHUD();
 }
 
-function damagePlayer(amt = 1) {
-  if (player.invulnTimer > 0 || player.burstTimer > 0) return;
-  player.hp = Math.max(0, player.hp - amt);
-  player.invulnTimer = 1.25;
+function damagePlayer(amt = 1, bypassInvuln = false) {
+  if (!isPlayableMode()) return;
+  if (!bypassInvuln && (player.invulnTimer > 0 || player.burstTimer > 0)) return;
+  player.hp = Math.max(0, Math.min(player.maxHp, Math.round(player.hp - amt)));
+  player.invulnTimer = 1.35;
   player.vy = 9.0; player.vx = -player.facing * 6.5;
   AudioFX.hurt(); addShake(0.25, 0.3); vibrateGamepad(180, 0.55, 0.85);
   spawnParticles3D(player.x, player.y + 0.7, 15, [0xf43f5e, 0xf97316, 0xffffff], 2, 7, 0.5);
@@ -339,10 +361,15 @@ function damageBoss(dmg, hx, hy) {
   }
 }
 
+const HEART_FULL_SVG = '<svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5 text-rose-500 drop-shadow-[0_1px_4px_rgba(244,63,94,0.65)]" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>';
+const HEART_EMPTY_SVG = '<svg viewBox="0 0 24 24" class="w-4 h-4 sm:w-5 sm:h-5 text-slate-600/80" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20.4l-1.35-1.23C5.8 14.78 2.8 11.98 2.8 8.5 2.8 5.88 4.86 3.8 7.5 3.8c1.54 0 3.02.72 3.98 1.85L12 6.26l.52-.61C13.48 4.52 14.96 3.8 16.5 3.8c2.64 0 4.7 2.08 4.7 4.7 0 3.48-3 6.28-7.85 10.67L12 20.4z"/></svg>';
+
 function updateHUD() {
+  const curHp = Math.max(0, Math.min(player.maxHp, Math.round(player.hp)));
+  player.hp = curHp;
   let html = '';
   for (let i = 0; i < player.maxHp; i++) {
-    html += i < player.hp ? '<span class="text-rose-500 drop-shadow">♥</span>' : '<span class="text-slate-700">♥</span>';
+    html += i < curHp ? HEART_FULL_SVG : HEART_EMPTY_SVG;
   }
   hudHearts.innerHTML = html;
   hudScore.textContent = STATE.score;
@@ -515,17 +542,19 @@ function update(dt) {
         player.y = p.y;
         if (player.vy < -6) { player.squashX = 1.22; player.squashY = 0.8; }
         player.vy = 0; player.onGround = true; player.coyoteTimer = 0.13; player.jumpsLeft = 2;
+        player.lastSafeX = player.x; player.lastSafeY = player.y + 0.5;
         if (player.jumpBufferTimer > 0) executeJump(true);
       }
     }
   }
 
-  // Fall into pit
+  // Fall into pit -> deduct 1 HP cleanly & return to last safe grounded spot
   if (player.y < -8) {
-    damagePlayer(1);
+    damagePlayer(1, true);
     if (player.hp > 0) {
-      player.x = Math.max(0, player.x - 5.5);
-      player.y = 6.5; player.vx = 0; player.vy = 0;
+      player.x = (typeof player.lastSafeX === 'number') ? player.lastSafeX : Math.max(0, player.x - 4.0);
+      player.y = (typeof player.lastSafeY === 'number') ? Math.max(2.5, player.lastSafeY + 2.0) : 5.5;
+      player.vx = 0; player.vy = 0;
     }
   }
 
@@ -748,6 +777,52 @@ function update(dt) {
         }
       }
     }
+    // Hit Poison Mushrooms, Leaping Fish & Snow Rollers with projectiles!
+    if (!hit) {
+      for (const pm of poisonMushrooms) {
+        if (!pm.alive) continue;
+        if (Math.abs(pr.x - pm.x) < pm.r + pr.r && Math.abs(pr.y - (pm.y + 0.65)) < 0.85 + pr.r) {
+          if (pr.kind === 'bomb') { detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg); hit = true; break; }
+          pm.alive = false; pm.mesh.visible = false;
+          addScoreAndCoins(100); STATE.starEnergy = Math.min(100, STATE.starEnergy + 12);
+          AudioFX.hit(); spawnParticles3D(pm.x, pm.y + 0.7, 12, [0x84cc16, 0xa855f7], 2, 6, 0.4);
+          updateHUD();
+          if (!pr.superStar && !pr.pierce) { hit = true; break; }
+        }
+      }
+    }
+    if (!hit) {
+      for (const fish of leapingFish) {
+        if (!fish.alive) continue;
+        if (Math.abs(pr.x - fish.x) < 0.85 + pr.r && Math.abs(pr.y - fish.y) < 0.85 + pr.r) {
+          if (pr.kind === 'bomb') { detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg); hit = true; break; }
+          fish.hp -= pr.dmg; AudioFX.hit();
+          spawnParticles3D(fish.x, fish.y, 10, [0xf97316, 0x38bdf8], 2, 6, 0.4);
+          if (fish.hp <= 0) {
+            fish.alive = false; fish.mesh.visible = false;
+            addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+            updateHUD();
+          }
+          if (!pr.superStar && !pr.pierce) { hit = true; break; }
+        }
+      }
+    }
+    if (!hit) {
+      for (const sr of snowRollers) {
+        if (!sr.alive) continue;
+        if (Math.hypot(pr.x - sr.x, pr.y - sr.y) < sr.r + pr.r + 0.2) {
+          if (pr.kind === 'bomb') { detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg); hit = true; break; }
+          sr.hp -= pr.dmg; AudioFX.iceShatter();
+          spawnParticles3D(sr.x, sr.y, 10, [0xe0f2fe, 0x38bdf8], 2, 6, 0.4);
+          if (sr.hp <= 0) {
+            sr.alive = false; sr.mesh.visible = false;
+            addScoreAndCoins(180); STATE.starEnergy = Math.min(100, STATE.starEnergy + 18);
+            updateHUD();
+          }
+          if (!pr.superStar && !pr.pierce) { hit = true; break; }
+        }
+      }
+    }
     // Smash falling icicles!
     if (!hit && isIce) {
       for (let k = icicles.length - 1; k >= 0; k--) {
@@ -912,6 +987,9 @@ function update(dt) {
     }
   }
 
+  // 5-World Signature Mechanics (delegated to game-worlds.js)
+  updateWorldMechanics(dt);
+
   // Themed 3D Boss AI (delegated to game-worlds.js)
   updateBossAI(dt);
 
@@ -1040,7 +1118,7 @@ document.getElementById('btn-restart-top').addEventListener('click', () => start
 btnMute.addEventListener('click', () => {
   AudioFX.init();
   AudioFX.muted = !AudioFX.muted;
-  btnMute.textContent = AudioFX.muted ? '🔇 ปิดเสียง' : '🔊 เสียง';
+  btnMute.innerHTML = AudioFX.muted ? '🔇<span class="hidden sm:inline"> ปิดเสียง</span>' : '🔊<span class="hidden sm:inline"> เสียง</span>';
   if (AudioFX.muted) AudioFX.stopBGM();
   else if (isPlayableMode()) {
     const isBoss = STATE.mode === 'PLAY_BOSS';

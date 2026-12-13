@@ -67,6 +67,12 @@ let meteors = [];
 let lavaRocks = [];
 let icicles = [];
 let snowFlakes = [];
+let bounceMushrooms = [];
+let poisonMushrooms = [];
+let leapingFish = [];
+let fireUpdrafts = [];
+let teslaCoils = [];
+let snowRollers = [];
 let lightningStrikes = [];
 let electricWaves = [];
 let boss = null;
@@ -76,6 +82,7 @@ function clearWorld() {
   platforms = []; springs = []; geysers = []; coins = []; enemies = [];
   portal = null; checkpoint = null; projectiles = []; particles = []; shockwaves = [];
   meteors = []; lavaRocks = []; icicles = []; snowFlakes = []; lightningStrikes = []; electricWaves = [];
+  bounceMushrooms = []; poisonMushrooms = []; leapingFish = []; fireUpdrafts = []; teslaCoils = []; snowRollers = [];
   boss = null;
   lightningFlashEl.classList.add('hidden');
 }
@@ -240,6 +247,349 @@ function addEnemies3D(specs, colorHex) {
 }
 
 // --- 4 Extended Adventure World Builders ---
+
+// ============================================================
+// 5-World Signature Theme Mechanics (3D Builders & Update Loop)
+// ============================================================
+
+// World 1: Bouncy Mushroom (เห็ดเด้ง)
+function addBounceMushroom3D(x, y = 0) {
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.54, 0.85, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 })
+  );
+  stem.position.y = 0.42;
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.35, roughness: 0.25 })
+  );
+  cap.position.y = 0.72; cap.scale.y = 0.72; cap.castShadow = true;
+  g.add(stem, cap);
+  const spotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  [[0.48, 1.18, 0.42], [-0.46, 1.15, 0.44], [0, 1.38, 0.2], [0.22, 1.24, -0.45]].forEach(([sx, sy, sz]) => {
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), spotMat);
+    sp.position.set(sx, sy, sz); g.add(sp);
+  });
+  g.position.set(x, y, 0);
+  worldGroup.add(g);
+  bounceMushrooms.push({ x, y, r: 1.05, bounceAnim: 0, mesh: g });
+}
+
+// World 1: Poison Mushroom (เห็ดพิษ)
+function addPoisonMushroom3D(x, y = 0) {
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.42, 0.7, 10),
+    new THREE.MeshStandardMaterial({ color: 0xd8b4fe, roughness: 0.65 })
+  );
+  stem.position.y = 0.35;
+  const cap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.82, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    new THREE.MeshStandardMaterial({ color: 0x6b21a8, emissive: 0x581c87, emissiveIntensity: 0.45, roughness: 0.3 })
+  );
+  cap.position.y = 0.6; cap.scale.y = 0.75; cap.castShadow = true;
+  g.add(stem, cap);
+  const toxicMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, emissive: 0x84cc16, emissiveIntensity: 0.9 });
+  [[0.36, 0.98, 0.35], [-0.36, 0.96, 0.35], [0, 1.14, 0.16]].forEach(([sx, sy, sz]) => {
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), toxicMat);
+    sp.position.set(sx, sy, sz); g.add(sp);
+  });
+  g.position.set(x, y, 0);
+  worldGroup.add(g);
+  poisonMushrooms.push({ x, y, r: 0.78, hp: 1, alive: true, mesh: g });
+}
+
+// World 2: Leaping Fish Enemy (ปลากระโดดไปมาในฉาก)
+function addLeapingFish3D(x, minX, maxX, jumpH = 14.5) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.62, 16, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.25, roughness: 0.3 })
+  );
+  body.scale.set(1.25, 0.92, 0.72); body.castShadow = true;
+  // Golden crown dorsal fin
+  const crown = new THREE.Mesh(
+    new THREE.ConeGeometry(0.32, 0.55, 5),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.35, roughness: 0.3 })
+  );
+  crown.position.set(0, 0.72, 0);
+  // White tail & side fins
+  const finMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.65, 4), finMat);
+  tail.rotation.z = -Math.PI / 2; tail.position.set(-0.88, 0, 0);
+  const sideFin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.08), finMat);
+  sideFin.position.set(-0.08, -0.08, 0.45); sideFin.rotation.z = 0.25;
+  // Big expressive eyes & whiskers
+  const eyeW = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  eyeW.position.set(0.38, 0.16, 0.32);
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0x0f172a }));
+  pupil.position.set(0.44, 0.16, 0.5);
+  const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.55, 6), new THREE.MeshStandardMaterial({ color: 0xfde047 }));
+  whisker.position.set(0.55, -0.22, 0.32); whisker.rotation.z = -0.35;
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.05, 8, 12), new THREE.MeshStandardMaterial({ color: 0xfda4af }));
+  mouth.position.set(0.75, -0.02, 0); mouth.rotation.y = Math.PI / 2;
+
+  g.add(body, crown, tail, sideFin, eyeW, pupil, whisker, mouth);
+  g.position.set(x, 0.6, 0);
+  worldGroup.add(g);
+  leapingFish.push({
+    x, y: 0.6, minX, maxX,
+    vx: 3.4, vy: jumpH * 0.7, jumpH,
+    hp: 2, alive: true, mesh: g
+  });
+}
+
+// World 3: Ground Fire Pit + Rising Thermal Updraft Wind (ไฟลุกบนพื้นเกิดลมดันตัวลอยขึ้น)
+function addFireUpdraft3D(x, w = 2.4, h = 7.4) {
+  const g = new THREE.Group();
+  // Burning coal grate on floor
+  const grate = new THREE.Mesh(
+    new THREE.BoxGeometry(w, 0.28, 2.1),
+    new THREE.MeshStandardMaterial({ color: 0x450a0a, emissive: 0xdc2626, emissiveIntensity: 0.65, roughness: 0.5 })
+  );
+  grate.position.set(0, 0.14, 0);
+  g.add(grate);
+  // Flickering 3D fire tongues on the ground
+  const flames = [];
+  const fMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xfacc15, emissiveIntensity: 0.9, roughness: 0.2 });
+  for (let i = -1; i <= 1; i++) {
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.95, 8), fMat);
+    fl.position.set(i * (w * 0.28), 0.55, 0);
+    g.add(fl); flames.push(fl);
+  }
+  // Rising shimmering thermal wind rings
+  const windRings = [];
+  const rMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.38 });
+  for (let r = 0; r < 5; r++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(w * 0.42, 0.055, 6, 18), rMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 1.2 + r * ((h - 1.2) / 5);
+    g.add(ring); windRings.push(ring);
+  }
+  g.position.set(x, 0, 0);
+  worldGroup.add(g);
+  fireUpdrafts.push({ x, w, h, flames, windRings, mesh: g });
+}
+
+// World 4: Tesla Coil Electric Barrier Beam (เสา Tesla ปล่อยสายฟ้าเป็นเส้นขวางทาง)
+function addTeslaCoil3D(x1, y1, x2, y2, phaseOffset = 0) {
+  const g = new THREE.Group();
+  const towerMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.25 });
+  const coilMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, roughness: 0.2 });
+  const orbMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x38bdf8, emissiveIntensity: 0.9 });
+
+  const orbs = [];
+  [[x1, y1], [x2, y2]].forEach(([tx, ty]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.3, 10), towerMat);
+    post.position.set(tx, ty - 0.65, 0);
+    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.06, 6, 14), coilMat);
+    ring1.rotation.x = Math.PI / 2; ring1.position.set(tx, ty - 0.35, 0);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), orbMat.clone());
+    orb.position.set(tx, ty, 0);
+    g.add(post, ring1, orb);
+    orbs.push(orb);
+  });
+
+  // Electric Beam connecting (x1,y1) -> (x2,y2)
+  const dx = x2 - x1, dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.14, dist, 8),
+    new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.92 })
+  );
+  const coreBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, dist, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  beam.add(coreBeam);
+  beam.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0);
+  beam.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+  g.add(beam);
+  worldGroup.add(g);
+
+  teslaCoils.push({
+    x1, y1, x2, y2, dist,
+    phase: phaseOffset,
+    active: false,
+    beam, orbs, mesh: g
+  });
+}
+
+// World 5: Rolling Snowball Roller (ลูกกลิ้งหิมะวิ่งไปมา)
+function addSnowRoller3D(x, minX, maxX, speed = 4.6, radius = 0.85) {
+  const g = new THREE.Group();
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 18, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x7dd3fc, emissiveIntensity: 0.25, roughness: 0.4 })
+  );
+  ball.castShadow = true;
+  g.add(ball);
+  // Icy crystalline bumps so rolling rotation is super clear!
+  const bumpMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.4, roughness: 0.15 });
+  [[0.75, 0, 0], [-0.75, 0, 0], [0, 0.75, 0], [0, -0.75, 0], [0, 0, 0.75], [0, 0, -0.75]].forEach(([bx, by, bz]) => {
+    const bp = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 0.26, 0), bumpMat);
+    bp.position.set(bx * radius, by * radius, bz * radius);
+    g.add(bp);
+  });
+  g.position.set(x, radius, 0);
+  worldGroup.add(g);
+  snowRollers.push({ x, y: radius, minX, maxX, vx: speed, r: radius, hp: 3, alive: true, mesh: g });
+}
+
+function updateWorldMechanics(dt) {
+  // 1. World 1: Bouncy Mushrooms
+  for (const bm of bounceMushrooms) {
+    if (bm.bounceAnim > 0) {
+      bm.bounceAnim = Math.max(0, bm.bounceAnim - dt * 5);
+      const s = 1 + Math.sin(bm.bounceAnim * Math.PI) * 0.35;
+      bm.mesh.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+    } else {
+      bm.mesh.scale.set(1, 1, 1);
+    }
+    if (Math.abs(player.x - bm.x) < bm.r + 0.35 && player.y >= bm.y + 0.45 && player.y <= bm.y + 1.55 && player.vy <= 2.0) {
+      player.vy = 20.5;
+      player.onGround = false;
+      player.jumpsLeft = 2;
+      player.squashX = 0.72; player.squashY = 1.38;
+      bm.bounceAnim = 1.0;
+      AudioFX.doubleJump();
+      spawnParticles3D(bm.x, bm.y + 1.2, 14, [0xec4899, 0xfde047, 0xffffff], 2.5, 7, 0.45);
+    }
+  }
+
+  // 2. World 1: Poison Mushrooms
+  for (const pm of poisonMushrooms) {
+    if (!pm.alive) continue;
+    pm.mesh.scale.y = 1 + Math.sin(STATE.time * 5 + pm.x) * 0.06;
+    if (Math.random() < 0.06) spawnParticles3D(pm.x + (Math.random() - 0.5) * 0.8, pm.y + 1.0, 1, [0x84cc16, 0xa855f7], 0.5, 2.0, 0.45);
+    if (Math.abs(player.x - pm.x) < 0.85 && Math.abs((player.y + 0.55) - (pm.y + 0.65)) < 0.85) {
+      if (player.burstTimer > 0) {
+        pm.alive = false; pm.mesh.visible = false;
+        addScoreAndCoins(100);
+        spawnParticles3D(pm.x, pm.y + 0.7, 14, [0x84cc16, 0xa855f7], 2, 6, 0.45);
+      } else {
+        damagePlayer(1);
+      }
+    }
+  }
+
+  // 3. World 2: Leaping Fish Enemies
+  for (const fish of leapingFish) {
+    if (!fish.alive) continue;
+    fish.vy -= 22.0 * dt;
+    fish.x += fish.vx * dt;
+    fish.y += fish.vy * dt;
+    if (fish.x < fish.minX) { fish.x = fish.minX; fish.vx = Math.abs(fish.vx); }
+    if (fish.x > fish.maxX) { fish.x = fish.maxX; fish.vx = -Math.abs(fish.vx); }
+    if (fish.y <= 0.45) {
+      fish.y = 0.45;
+      fish.vy = fish.jumpH + (Math.random() - 0.5) * 2.2;
+      spawnParticles3D(fish.x, 0.4, 8, [0x38bdf8, 0xe0f2fe, 0xffffff], 2, 5.5, 0.35);
+    }
+    fish.mesh.position.set(fish.x, fish.y, 0);
+    fish.mesh.rotation.y = fish.vx >= 0 ? 0 : Math.PI;
+    fish.mesh.rotation.z = Math.max(-0.7, Math.min(0.7, fish.vy * 0.045));
+
+    if (Math.abs(player.x - fish.x) < 1.0 && Math.abs((player.y + 0.65) - fish.y) < 0.95) {
+      if (player.dashTimer > 0 || player.burstTimer > 0 || (player.vy < -2 && player.y > fish.y + 0.25)) {
+        fish.alive = false; fish.mesh.visible = false;
+        player.vy = 12.0; player.jumpsLeft = 2;
+        addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+        AudioFX.hit(); spawnParticles3D(fish.x, fish.y, 16, [0xf97316, 0xfacc15, 0x38bdf8], 3, 8, 0.5);
+        updateHUD();
+      } else {
+        damagePlayer(1);
+      }
+    }
+  }
+
+  // 4. World 3: Fire Pit + Rising Thermal Updraft Wind
+  for (const fu of fireUpdrafts) {
+    fu.flames.forEach((fl, idx) => {
+      fl.scale.y = 0.85 + Math.sin(STATE.time * 18 + idx * 2.1) * 0.35;
+    });
+    fu.windRings.forEach((ring) => {
+      ring.position.y += dt * 4.8;
+      if (ring.position.y > fu.h) ring.position.y = 1.0;
+      const t = (ring.position.y - 1.0) / Math.max(1, fu.h - 1.0);
+      ring.scale.setScalar(0.85 + t * 0.45);
+    });
+    if (Math.random() < 0.25) {
+      spawnParticles3D(fu.x + (Math.random() - 0.5) * fu.w * 0.8, 0.8 + Math.random() * (fu.h - 1.5), 1, [0xf97316, 0xfde047], 0.6, 4.0, 0.35);
+    }
+    if (Math.abs(player.x - fu.x) < fu.w * 0.55) {
+      if (player.y < 0.72) {
+        // Touching the fire directly on the floor hurts!
+        damagePlayer(1);
+      } else if (player.y >= 0.72 && player.y <= fu.h) {
+        // Thermal hot-air updraft lifts the player smoothly!
+        player.vy = Math.min(14.5, Math.max(player.vy + 46 * dt, 9.5));
+        player.onGround = false;
+        player.jumpsLeft = 2;
+        if (STATE.geyserSfxCd <= 0) { AudioFX.geyser(); STATE.geyserSfxCd = 0.38; }
+      }
+    }
+  }
+
+  // 5. World 4: Tesla Coil Electric Beams
+  for (const tc of teslaCoils) {
+    const cycle = (STATE.time + tc.phase) % 4.0;
+    const charging = cycle >= 1.5 && cycle < 2.35;
+    const active = cycle >= 2.35;
+    tc.active = active;
+
+    if (active) {
+      tc.beam.visible = true;
+      tc.beam.scale.x = 0.85 + Math.sin(STATE.time * 55) * 0.35;
+      tc.beam.scale.z = tc.beam.scale.x;
+      tc.orbs.forEach(o => o.material.emissive.setHex(0xfde047));
+      if (Math.random() < 0.22) {
+        const t = Math.random();
+        spawnParticles3D(tc.x1 + (tc.x2 - tc.x1) * t, tc.y1 + (tc.y2 - tc.y1) * t, 1, [0x7dd3fc, 0xfde047], 1, 4, 0.2);
+      }
+      // Point-to-segment distance check against player center
+      const px = player.x, py = player.y + 0.7;
+      const vx = tc.x2 - tc.x1, vy = tc.y2 - tc.y1;
+      const lenSq = Math.max(0.01, vx * vx + vy * vy);
+      const proj = Math.max(0, Math.min(1, ((px - tc.x1) * vx + (py - tc.y1) * vy) / lenSq));
+      const cx = tc.x1 + proj * vx, cy = tc.y1 + proj * vy;
+      if (Math.hypot(px - cx, py - cy) < 0.68) {
+        damagePlayer(1);
+      }
+    } else if (charging) {
+      tc.beam.visible = Math.floor(STATE.time * 24) % 2 === 0;
+      tc.beam.scale.set(0.35, 1, 0.35);
+      tc.orbs.forEach(o => o.material.emissive.setHex(0xfacc15));
+    } else {
+      tc.beam.visible = false;
+      tc.orbs.forEach(o => o.material.emissive.setHex(0x0284c7));
+    }
+  }
+
+  // 6. World 5: Rolling Snowball Rollers
+  for (const sr of snowRollers) {
+    if (!sr.alive) continue;
+    sr.x += sr.vx * dt;
+    if (sr.x < sr.minX) { sr.x = sr.minX; sr.vx = Math.abs(sr.vx); }
+    if (sr.x > sr.maxX) { sr.x = sr.maxX; sr.vx = -Math.abs(sr.vx); }
+    sr.mesh.position.set(sr.x, sr.y, 0);
+    sr.mesh.rotation.z -= (sr.vx * dt) / sr.r;
+    if (Math.random() < 0.18) spawnParticles3D(sr.x, 0.15, 1, [0xe0f2fe, 0xffffff], 1, 3, 0.3);
+
+    if (Math.hypot(player.x - sr.x, (player.y + 0.65) - sr.y) < sr.r + 0.55) {
+      if (player.burstTimer > 0) {
+        sr.alive = false; sr.mesh.visible = false;
+        addScoreAndCoins(180);
+        AudioFX.iceShatter();
+        spawnParticles3D(sr.x, sr.y, 20, [0xe0f2fe, 0x38bdf8, 0xffffff], 3, 8, 0.55);
+      } else {
+        damagePlayer(1);
+      }
+    }
+  }
+}
+
 function createCheckpoint3D(x, y = 0) {
   const g = new THREE.Group();
   const base = new THREE.Mesh(
@@ -399,6 +749,9 @@ function setupStage1(showBanner = true) {
   }
 
   extendStageSection('MUSHROOM');
+  // Stage 1 Mechanics: Bouncy Mushrooms & Poison Mushrooms
+  [12.5, 36.5, 68.5, 102.5, 134.5, 152.0].forEach(bx => addBounceMushroom3D(bx, 0));
+  [21.5, 45.0, 58.0, 77.5, 95.0, 126.5, 144.5].forEach(px => addPoisonMushroom3D(px, 0));
   STATE.checkpoint = { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 };
   bossHud.classList.add('hidden');
   hudStage.textContent = 'ด่าน 1: ทุ่งเห็ดแฟนตาซี 3D';
@@ -469,6 +822,11 @@ function setupStage2() {
   }
 
   extendStageSection('WATER');
+  // Stage 2 Mechanic: Leaping Fish Enemies!
+  [
+    [15, 9, 22, 13.8], [39, 32, 47, 14.8], [64, 57, 73, 15.2],
+    [92, 86, 102, 14.5], [128, 121, 136, 15.0], [150, 142, 160, 15.5]
+  ].forEach(([fx, fmin, fmax, fh]) => addLeapingFish3D(fx, fmin, fmax, fh));
   STATE.checkpoint = { active: false, mode: 'PLAY_STAGE2', bossTheme: null, x: 0, y: 2.0 };
   bossHud.classList.add('hidden');
   hudStage.textContent = 'ด่าน 2: โลกแห่งน้ำ 3D';
@@ -533,6 +891,11 @@ function setupStage3() {
   }
 
   extendStageSection('FIRE');
+  // Stage 3 Mechanic: Ground Fire Pits with Thermal Updraft Wind!
+  [
+    [13.5, 2.5, 7.2], [35.0, 2.6, 7.8], [64.0, 2.6, 7.5],
+    [94.5, 2.6, 7.6], [129.0, 2.6, 7.8], [151.0, 2.6, 8.0]
+  ].forEach(([ux, uw, uh]) => addFireUpdraft3D(ux, uw, uh));
   STATE.checkpoint = { active: false, mode: 'PLAY_STAGE3', bossTheme: null, x: 0, y: 2.0 };
   bossHud.classList.add('hidden');
   hudStage.textContent = 'ด่าน 3: โลกแห่งไฟ 3D';
@@ -611,6 +974,15 @@ function setupStage4() {
   }
 
   extendStageSection('THUNDER');
+  // Stage 4 Mechanic: Tesla Coils firing Electric Beams across the path!
+  [
+    [13.5, 1.4, 18.5, 1.4, 0.0],
+    [39.0, 2.6, 44.5, 2.6, 1.3],
+    [64.5, 1.5, 70.0, 1.5, 2.4],
+    [93.0, 2.4, 98.5, 2.4, 0.8],
+    [127.0, 1.6, 132.5, 1.6, 1.9],
+    [148.5, 2.5, 154.0, 2.5, 0.5]
+  ].forEach(([x1, y1, x2, y2, ph]) => addTeslaCoil3D(x1, y1, x2, y2, ph));
   STATE.checkpoint = { active: false, mode: 'PLAY_STAGE4', bossTheme: null, x: 0, y: 2.0 };
   bossHud.classList.add('hidden');
   hudStage.textContent = 'ด่าน 4: โลกแห่งสายฟ้า 3D';
@@ -681,6 +1053,16 @@ function setupStage5() {
   }
 
   extendStageSection('ICE');
+  // Stage 5 Mechanic: Giant Rolling Snowballs!
+  [
+    [12, 2, 15, 4.4, 0.82],
+    [28, 19, 34, -4.8, 0.88],
+    [48, 39, 55, 5.1, 0.90],
+    [70, 60, 76, -5.2, 0.88],
+    [92, 81, 96, 5.4, 0.92],
+    [128, 120, 135, -5.5, 0.92],
+    [148, 140, 154, 5.6, 0.95]
+  ].forEach(([rx, rmin, rmax, rspd, rrad]) => addSnowRoller3D(rx, rmin, rmax, rspd, rrad));
   STATE.checkpoint = { active: false, mode: 'PLAY_STAGE5', bossTheme: null, x: 0, y: 2.0 };
   bossHud.classList.add('hidden');
   hudStage.textContent = 'ด่าน 5: โลกแห่งน้ำแข็ง 3D';
