@@ -195,6 +195,9 @@
       <div class="text-[11px] sm:text-sm font-bold text-amber-300 bg-slate-900/90 border border-white/10 rounded-full px-2 sm:px-3 py-1">
         ★ <span id="hud-score">0</span>
       </div>
+      <button id="btn-shop-top" type="button" class="game-btn px-2 sm:px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/50 text-amber-200 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap">
+        🛒 ร้านค้า
+      </button>
       <button id="btn-mute" type="button" class="game-btn px-2 sm:px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap">
         🔊 เสียง
       </button>
@@ -209,7 +212,7 @@
     <div id="three-root" class="w-full h-full"></div>
 
     <!-- Compact Mobile Burst Meter -->
-    <div class="sm:hidden absolute top-2 left-2 z-15 flex items-center gap-1.5 bg-slate-950/75 border border-amber-400/35 rounded-full px-2.5 py-1 pointer-events-none">
+    <div class="sm:hidden absolute bottom-2 left-2 z-15 flex items-center gap-1.5 bg-slate-950/75 border border-amber-400/35 rounded-full px-2.5 py-1 pointer-events-none">
       <span class="text-[10px] font-extrabold text-amber-300">★ BURST</span>
       <div class="w-16 h-2 bg-slate-800 rounded-full overflow-hidden">
         <div id="hud-star-bar-mobile" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-150" style="width: 35%"></div>
@@ -287,9 +290,36 @@
             👑 ลองบอสใหญ่
           </button>
         </div>
-        <button id="btn-watch-trailer" type="button" class="game-btn mt-2.5 w-full py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer">
-          🎬 ดูวิดีโอ Trailer เปิดเกม
-        </button>
+        <div class="grid grid-cols-2 gap-2 mt-2.5">
+          <button id="btn-open-shop" type="button" class="game-btn py-2.5 px-2 rounded-xl bg-gradient-to-r from-amber-500/25 to-yellow-500/25 hover:from-amber-500/40 hover:to-yellow-500/40 border border-amber-300/55 text-amber-200 text-xs font-extrabold cursor-pointer">
+            🛒 ร้านค้า (<span id="title-wallet">0</span>★)
+          </button>
+          <button id="btn-watch-trailer" type="button" class="game-btn py-2.5 px-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer">
+            🎬 ดู Trailer
+          </button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Character Shop Modal -->
+    <div id="overlay-shop" class="hidden absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-slate-950/82 backdrop-blur-md">
+      <div class="w-full max-w-xl max-h-[92%] flex flex-col rounded-3xl bg-gradient-to-b from-slate-900 to-indigo-950 border-2 border-amber-400/55 shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/10 bg-slate-950/60 shrink-0">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-amber-300">🛒 ร้านค้าตัวละคร</h2>
+            <p class="text-[11px] text-slate-300">สะสมเหรียญ ★ จากการเล่นเพื่อปลดล็อกตัวละครและสกิลเฉพาะตัว</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/50 text-amber-200 text-xs sm:text-sm font-extrabold">
+              ★ <span id="shop-wallet">0</span>
+            </div>
+            <button id="btn-close-shop" type="button" class="game-btn w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-white/20 text-white text-sm font-bold cursor-pointer">
+              ✕
+            </button>
+          </div>
+        </div>
+        <div id="shop-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 sm:p-4 overflow-y-auto"></div>
       </div>
     </div>
 
@@ -452,6 +482,7 @@
         hurt() { this.tone(260, 90, 0.24, 'sawtooth', 0.14); },
         portal() { for (let i = 0; i < 6; i++) this.tone(300 + i * 140, 520 + i * 180, 0.22, 'sine', 0.1, i * 0.09); },
         bossSlam() { this.noise(0.32, 0.22); this.tone(120, 42, 0.34, 'sawtooth', 0.15); },
+        explode() { this.tone(110, 0.24, 'sawtooth', 0.16, 36); setTimeout(() => this.tone(72, 0.22, 'triangle', 0.14, 28), 35); },
         burst() { this.noise(0.3, 0.18); this.tone(400, 1400, 0.35, 'sawtooth', 0.11); },
         finale() {
           this.noise(0.9, 0.26);
@@ -512,6 +543,121 @@
       const gameoverScore = document.getElementById('gameover-score');
       const victoryScore = document.getElementById('victory-score');
       const btnMute = document.getElementById('btn-mute');
+      const overlayShop = document.getElementById('overlay-shop');
+      const shopGrid = document.getElementById('shop-grid');
+      const shopWalletEl = document.getElementById('shop-wallet');
+      const titleWalletEl = document.getElementById('title-wallet');
+      const btnShopTop = document.getElementById('btn-shop-top');
+      const btnOpenShop = document.getElementById('btn-open-shop');
+      const btnCloseShop = document.getElementById('btn-close-shop');
+
+      function updateAttackButtonLabel() {
+        const ch = getCurrentChar();
+        const ctrlStarEl = document.getElementById('ctrl-star');
+        if (ctrlStarEl) {
+          ctrlStarEl.innerHTML = '<span>' + ch.attackLabel + '</span><span class="key-hint">X</span>';
+        }
+        if (titleWalletEl) titleWalletEl.textContent = shopData.coins;
+        if (shopWalletEl) shopWalletEl.textContent = shopData.coins;
+      }
+
+      function renderShop() {
+        if (shopWalletEl) shopWalletEl.textContent = shopData.coins;
+        if (titleWalletEl) titleWalletEl.textContent = shopData.coins;
+        shopGrid.innerHTML = '';
+        CHARACTER_ORDER.forEach((cid) => {
+          const ch = CHARACTERS[cid];
+          const isOwned = shopData.owned.includes(cid);
+          const isSelected = shopData.selected === cid;
+          const canAfford = shopData.coins >= ch.price;
+
+          const card = document.createElement('div');
+          card.className = 'rounded-2xl p-3 border transition-all flex flex-col justify-between gap-2 ' + (
+            isSelected
+              ? 'bg-amber-400/12 border-amber-300 shadow-lg shadow-amber-500/15'
+              : 'bg-slate-950/70 border-white/12 hover:border-white/25'
+          );
+
+          let btnHtml = '';
+          if (isSelected) {
+            btnHtml = '<button type="button" disabled class="w-full py-2 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-extrabold">✓ กำลังใช้งาน</button>';
+          } else if (isOwned) {
+            btnHtml = '<button type="button" data-shop-action="equip" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-300/60 text-sky-100 text-xs font-extrabold cursor-pointer">เลือกใช้ตัวละครนี้</button>';
+          } else if (canAfford) {
+            btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer shadow">ซื้อ ' + ch.price + ' ★</button>';
+          } else {
+            btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-slate-800/80 border border-white/10 text-slate-400 text-xs font-bold cursor-not-allowed">🔒 ต้องใช้ ' + ch.price + ' ★</button>';
+          }
+
+          card.innerHTML =
+            '<div class="flex items-center gap-2.5">' +
+              '<div class="w-14 h-14 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-center shrink-0">' + ch.avatarSvg + '</div>' +
+              '<div class="min-w-0">' +
+                '<div class="flex items-center gap-1.5"><span class="text-sm font-extrabold text-white">' + ch.name + '</span>' +
+                (isSelected ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 text-[10px] font-bold">ใช้งาน</span>' : '') +
+                '</div>' +
+                '<div class="text-[11px] font-bold text-amber-300">' + ch.attackTitle + '</div>' +
+                '<div class="text-[10px] text-slate-300 leading-snug mt-0.5">' + ch.desc + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="space-y-1 text-[10px] bg-slate-900/75 rounded-xl p-2 border border-white/5">' +
+              '<div class="flex items-center gap-2"><span class="w-16 text-slate-300">ความแรง</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-rose-400 rounded-full" style="width:' + ch.statAtk + '%"></div></div></div>' +
+              '<div class="flex items-center gap-2"><span class="w-16 text-slate-300">ความรัว</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-amber-300 rounded-full" style="width:' + ch.statRate + '%"></div></div></div>' +
+              '<div class="flex items-center gap-2"><span class="w-16 text-slate-300">ความคล่อง</span><div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden"><div class="h-full bg-sky-400 rounded-full" style="width:' + ch.statSpd + '%"></div></div></div>' +
+            '</div>' +
+            btnHtml;
+
+          shopGrid.appendChild(card);
+        });
+      }
+
+      function openShop() {
+        AudioFX.init();
+        renderShop();
+        overlayShop.classList.remove('hidden');
+      }
+
+      function closeShop() {
+        overlayShop.classList.add('hidden');
+        updateAttackButtonLabel();
+      }
+
+      shopGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-shop-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-shop-action');
+        const cid = btn.getAttribute('data-char');
+        const ch = CHARACTERS[cid];
+        if (!ch) return;
+
+        if (action === 'buy') {
+          if (shopData.coins < ch.price) {
+            AudioFX.hurt();
+            showTip('เหรียญไม่พอ! ขาดอีก ' + (ch.price - shopData.coins) + ' ★', 1.8);
+            return;
+          }
+          shopData.coins -= ch.price;
+          if (!shopData.owned.includes(cid)) shopData.owned.push(cid);
+          shopData.selected = cid;
+          saveShopData();
+          AudioFX.portal();
+          equipHeroMesh(cid);
+          renderShop();
+          showTip('🎉 ปลดล็อกและเลือกใช้ ' + ch.name + ' แล้ว!', 2.2);
+        } else if (action === 'equip') {
+          if (!shopData.owned.includes(cid)) return;
+          shopData.selected = cid;
+          saveShopData();
+          AudioFX.coin();
+          equipHeroMesh(cid);
+          renderShop();
+          showTip('✨ เปลี่ยนเป็น ' + ch.name + ' เรียบร้อย!', 1.8);
+        }
+      });
+
+      btnShopTop.addEventListener('click', openShop);
+      btnOpenShop.addEventListener('click', openShop);
+      btnCloseShop.addEventListener('click', closeShop);
       const btnBurst = document.getElementById('ctrl-burst');
 
       const stageIntroBanner = document.getElementById('stage-intro-banner');
@@ -675,11 +821,27 @@
 
       scene.background = skyTextures.MUSHROOM;
 
+      let portraitZoom = 1.0;
+      let portraitYOffset = 0.0;
+
       function handleResize() {
         const rect = viewport.getBoundingClientRect();
         const w = Math.max(1, rect.width);
         const h = Math.max(1, rect.height);
-        camera.aspect = w / h;
+        const aspect = w / h;
+        camera.aspect = aspect;
+
+        if (aspect < 1.15) {
+          // Zoom out smoothly on portrait/narrow screens so players see a wide side-scroll view & full boss arena
+          camera.fov = Math.min(54, 40 + (1.15 - aspect) * 20);
+          portraitZoom = Math.min(1.85, Math.max(1.0, 1.02 / Math.max(0.45, aspect)));
+          portraitYOffset = (portraitZoom - 1.0) * 3.4;
+        } else {
+          camera.fov = 40;
+          portraitZoom = 1.0;
+          portraitYOffset = 0.0;
+        }
+
         camera.updateProjectionMatrix();
         renderer.setSize(w, h, false);
       }
@@ -776,8 +938,324 @@
         light.position.set(0, 1.0, 1.4);
         group.add(light);
 
-        group.userData = { star, tips, light };
+        group.userData = { star, tips, light, charId: 'fire' };
         return group;
+      }
+
+      // --- Character Roster & Persistent Shop State ---
+      const CHARACTERS = {
+        fire: {
+          id: 'fire',
+          name: 'Fire & Star',
+          price: 0,
+          emoji: '🔥',
+          attackLabel: '★ ดาว',
+          attackTitle: 'ขว้างดาว 3D (สมดุล)',
+          desc: 'สายสมดุล ยิงดาวตรงแม่นยำ กระโดดคล่องตัว',
+          dmg: 1.0,
+          cooldown: 0.28,
+          moveSpeed: 10.6,
+          jumpMult: 1.0,
+          gravMult: 1.0,
+          dashMult: 1.0,
+          statAtk: 55,
+          statRate: 72,
+          statSpd: 75,
+          accent: '#f97316',
+          avatarSvg: '<svg viewBox="0 0 64 64" class="w-12 h-12"><circle cx="32" cy="36" r="18" fill="#f97316"/><path d="M18 32 L24 16 L32 26 L40 16 L46 32 Z" fill="#fb923c"/><circle cx="32" cy="38" r="11" fill="#fde047"/><circle cx="27" cy="37" r="2.5" fill="#230d04"/><circle cx="37" cy="37" r="2.5" fill="#230d04"/><path d="M27 42 Q32 47 37 42" stroke="#230d04" stroke-width="2.5" fill="none" stroke-linecap="round"/><polygon points="32,4 35,11 42,11 36,15 38,22 32,18 26,22 28,15 22,11 29,11" fill="#fde047"/></svg>'
+        },
+        leafy: {
+          id: 'leafy',
+          name: 'Leafy',
+          price: 500,
+          emoji: '🍃',
+          attackLabel: '🍃 ใบไม้',
+          attackTitle: 'ปล่อยใบไม้คู่ (รัวไวมาก)',
+          desc: 'ตัวเบา กระโดดสูง ยิงใบไม้คู่หมุนรัวเร็วมาก',
+          dmg: 0.72,
+          cooldown: 0.18,
+          moveSpeed: 11.4,
+          jumpMult: 1.12,
+          gravMult: 0.88,
+          dashMult: 1.05,
+          statAtk: 42,
+          statRate: 98,
+          statSpd: 90,
+          accent: '#4ade80',
+          avatarSvg: '<svg viewBox="0 0 64 64" class="w-12 h-12"><path d="M32 6 C50 18 52 44 32 58 C12 44 14 18 32 6 Z" fill="#4ade80" stroke="#16a34a" stroke-width="2.5"/><line x1="32" y1="12" x2="32" y2="52" stroke="#bef264" stroke-width="2.5"/><ellipse cx="26" cy="30" rx="2.5" ry="4" fill="#0f172a"/><ellipse cx="38" cy="30" rx="2.5" ry="4" fill="#0f172a"/><path d="M25 39 Q33 44 40 37" stroke="#0f172a" stroke-width="2.8" fill="none" stroke-linecap="round"/></svg>'
+        },
+        needle: {
+          id: 'needle',
+          name: 'Needle',
+          price: 900,
+          emoji: '📍',
+          attackLabel: '📍 พุ่งเข็ม',
+          attackTitle: 'พุ่งเข็มเงิน (แรง + ทะลุศัตรู)',
+          desc: 'วิ่งเร็วที่สุด ยิงเข็มเงินความเร็วสูงทะลุศัตรูได้',
+          dmg: 2.0,
+          cooldown: 0.40,
+          moveSpeed: 11.9,
+          jumpMult: 1.04,
+          gravMult: 1.0,
+          dashMult: 1.16,
+          statAtk: 78,
+          statRate: 62,
+          statSpd: 96,
+          accent: '#ef4444',
+          avatarSvg: '<svg viewBox="0 0 64 64" class="w-12 h-12"><polygon points="32,4 37,22 27,22" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.5"/><path d="M14 22 L50 22 L43 32 L43 44 L50 54 L14 54 L21 44 L21 32 Z" fill="#ef4444" stroke="#b91c1c" stroke-width="2"/><ellipse cx="27" cy="35" rx="2.3" ry="3.8" fill="#0f172a"/><ellipse cx="37" cy="35" rx="2.3" ry="3.8" fill="#0f172a"/><path d="M24 42 Q32 50 40 42 Z" fill="#7f1d1d" stroke="#0f172a" stroke-width="2"/></svg>'
+        },
+        bomby: {
+          id: 'bomby',
+          name: 'Bomby',
+          price: 1400,
+          emoji: '💣',
+          attackLabel: '💣 ระเบิด',
+          attackTitle: 'ปาลูกระเบิด (ระเบิดวงกว้างแรงสุด)',
+          desc: 'ปาลูกระเบิดโค้ง ระเบิด AOE แรงมหาศาล ล้างศัตรูเป็นกลุ่ม',
+          dmg: 3.5,
+          cooldown: 0.68,
+          moveSpeed: 9.8,
+          jumpMult: 0.98,
+          gravMult: 1.04,
+          dashMult: 0.96,
+          statAtk: 100,
+          statRate: 36,
+          statSpd: 64,
+          accent: '#94a3b8',
+          avatarSvg: '<svg viewBox="0 0 64 64" class="w-12 h-12"><path d="M24 18 Q18 8 10 12" stroke="#c2a878" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="10" cy="12" r="4" fill="#f97316"/><rect x="20" y="13" width="10" height="8" rx="2" transform="rotate(-30 25 17)" fill="#475569"/><circle cx="34" cy="36" r="20" fill="#3f3f46" stroke="#18181b" stroke-width="2.5"/><ellipse cx="31" cy="33" rx="2.2" ry="3.5" fill="#09090b"/><ellipse cx="42" cy="33" rx="2.2" ry="3.5" fill="#09090b"/><path d="M29 41 Q34 41 39 41" stroke="#09090b" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>'
+        }
+      };
+      const CHARACTER_ORDER = ['fire', 'leafy', 'needle', 'bomby'];
+
+      const SHOP_STORAGE_KEY = 'fire_star_shop_v1';
+      let shopData = { coins: 0, owned: ['fire'], selected: 'fire' };
+      try {
+        const saved = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || 'null');
+        if (saved && typeof saved === 'object') {
+          shopData.coins = Math.max(0, Number(saved.coins) || 0);
+          shopData.owned = Array.isArray(saved.owned) ? Array.from(new Set(['fire', ...saved.owned])) : ['fire'];
+          shopData.selected = CHARACTERS[saved.selected] && shopData.owned.includes(saved.selected) ? saved.selected : 'fire';
+        }
+      } catch (_) {}
+
+      function saveShopData() {
+        try { localStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(shopData)); } catch (_) {}
+      }
+
+      function getCurrentChar() {
+        return CHARACTERS[shopData.selected] || CHARACTERS.fire;
+      }
+
+      function addScoreAndCoins(pts) {
+        const amount = Math.round(pts);
+        STATE.score += amount;
+        shopData.coins += amount;
+        saveShopData();
+      }
+
+      function createBombyHero3D() {
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.72, 22, 18),
+          new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.42, metalness: 0.25 })
+        );
+        body.position.y = 0.78;
+        body.castShadow = true;
+        group.add(body);
+
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.22, 0.24, 12),
+          new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.35, metalness: 0.4 })
+        );
+        cap.position.set(-0.34, 1.38, 0);
+        cap.rotation.z = 0.55;
+        group.add(cap);
+
+        const fuse = new THREE.Mesh(
+          new THREE.TorusGeometry(0.26, 0.05, 8, 16, Math.PI * 0.9),
+          new THREE.MeshStandardMaterial({ color: 0xc2a878, roughness: 0.85 })
+        );
+        fuse.position.set(-0.62, 1.56, 0);
+        fuse.rotation.z = 0.25;
+        group.add(fuse);
+
+        const spark = new THREE.Mesh(
+          new THREE.SphereGeometry(0.13, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xfde047 })
+        );
+        spark.position.set(-0.86, 1.66, 0);
+        const sparkOuter = new THREE.Mesh(
+          new THREE.SphereGeometry(0.21, 10, 10),
+          new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.55 })
+        );
+        spark.add(sparkOuter);
+        group.add(spark);
+
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.1 });
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
+        eyeL.scale.set(0.85, 1.25, 0.7); eyeR.scale.set(0.85, 1.25, 0.7);
+        eyeL.position.set(0.08, 0.86, 0.65); eyeR.position.set(0.38, 0.86, 0.58);
+        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.05), eyeMat);
+        mouth.position.set(0.22, 0.64, 0.66);
+        group.add(eyeL, eyeR, mouth);
+
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
+        [-0.22, 0.22].forEach(lx => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 8), legMat);
+          leg.position.set(lx, 0.12, 0);
+          group.add(leg);
+        });
+
+        const light = new THREE.PointLight(0xf97316, 1.8, 10);
+        light.position.set(-0.5, 1.4, 1.4);
+        group.add(light);
+
+        group.userData = { spark, light, charId: 'bomby' };
+        return group;
+      }
+
+      function createLeafyHero3D() {
+        const group = new THREE.Group();
+        const leafShape = new THREE.Shape();
+        leafShape.moveTo(0, -0.78);
+        leafShape.bezierCurveTo(0.68, -0.35, 0.66, 0.42, 0, 0.86);
+        leafShape.bezierCurveTo(-0.66, 0.42, -0.68, -0.35, 0, -0.78);
+        const leafGeo = new THREE.ExtrudeGeometry(leafShape, { depth: 0.24, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.05, bevelSegments: 3 });
+        leafGeo.center();
+        const leafBody = new THREE.Mesh(
+          leafGeo,
+          new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x15803d, emissiveIntensity: 0.22, roughness: 0.35 })
+        );
+        leafBody.position.y = 0.92;
+        leafBody.castShadow = true;
+        group.add(leafBody);
+
+        const vein = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 1.25, 0.06),
+          new THREE.MeshStandardMaterial({ color: 0xbef264, emissive: 0x84cc16, emissiveIntensity: 0.3 })
+        );
+        vein.position.set(0, 0.92, 0.19);
+        group.add(vein);
+
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
+        eyeL.scale.set(0.8, 1.35, 0.7); eyeR.scale.set(0.8, 1.35, 0.7);
+        eyeL.position.set(-0.14, 1.0, 0.24); eyeR.position.set(0.18, 1.0, 0.24);
+        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 16, Math.PI), eyeMat);
+        smile.position.set(0.04, 0.78, 0.24); smile.rotation.z = Math.PI + 0.15;
+        group.add(eyeL, eyeR, smile);
+
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
+        [-0.18, 0.18].forEach(lx => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.24, 8), legMat);
+          leg.position.set(lx, 0.12, 0);
+          group.add(leg);
+        });
+
+        const light = new THREE.PointLight(0x4ade80, 1.9, 10);
+        light.position.set(0, 1.0, 1.4);
+        group.add(light);
+
+        group.userData = { leafBody, light, charId: 'leafy' };
+        return group;
+      }
+
+      function createNeedleHero3D() {
+        const group = new THREE.Group();
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.2, roughness: 0.28, metalness: 0.12 });
+
+        const baseFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.56, 0.28, 18), redMat);
+        baseFlange.position.y = 0.36; baseFlange.castShadow = true;
+        const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.58, 18), redMat);
+        waist.position.y = 0.78; waist.castShadow = true;
+        const topFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.36, 0.24, 18), redMat);
+        topFlange.position.y = 1.18; topFlange.castShadow = true;
+        group.add(baseFlange, waist, topFlange);
+
+        const spike = new THREE.Mesh(
+          new THREE.ConeGeometry(0.14, 0.68, 12),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x64748b, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.85 })
+        );
+        spike.position.y = 1.62;
+        spike.castShadow = true;
+        group.add(spike);
+
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
+        const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
+        const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
+        eyeL.scale.set(0.8, 1.35, 0.7); eyeR.scale.set(0.8, 1.35, 0.7);
+        eyeL.position.set(-0.12, 0.88, 0.36); eyeR.position.set(0.18, 0.88, 0.36);
+        const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.3 }));
+        smile.position.set(0.03, 0.66, 0.37); smile.rotation.z = Math.PI;
+        group.add(eyeL, eyeR, smile);
+
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
+        [-0.18, 0.18].forEach(lx => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.24, 8), legMat);
+          leg.position.set(lx, 0.12, 0);
+          group.add(leg);
+        });
+
+        const light = new THREE.PointLight(0xf87171, 1.8, 10);
+        light.position.set(0, 1.1, 1.4);
+        group.add(light);
+
+        group.userData = { spike, light, charId: 'needle' };
+        return group;
+      }
+
+      function createHero3D(charId) {
+        if (charId === 'bomby') return createBombyHero3D();
+        if (charId === 'leafy') return createLeafyHero3D();
+        if (charId === 'needle') return createNeedleHero3D();
+        return createFlameHero3D();
+      }
+
+      function createBombProjectileMesh(scale = 1) {
+        const g = new THREE.Group();
+        const b = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32 * scale, 14, 12),
+          new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.35, metalness: 0.35 })
+        );
+        const sp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.12 * scale, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xf97316 })
+        );
+        sp.position.set(0, 0.34 * scale, 0);
+        g.add(b, sp);
+        return g;
+      }
+
+      function createLeafProjectileMesh(scale = 1) {
+        const shape = new THREE.Shape();
+        shape.moveTo(0, -0.32 * scale);
+        shape.bezierCurveTo(0.24 * scale, -0.1, 0.24 * scale, 0.14 * scale, 0, 0.36 * scale);
+        shape.bezierCurveTo(-0.24 * scale, 0.14 * scale, -0.24 * scale, -0.1, 0, -0.32 * scale);
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.06 * scale, bevelEnabled: false });
+        geo.center();
+        return new THREE.Mesh(
+          geo,
+          new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.55, roughness: 0.25 })
+        );
+      }
+
+      function createNeedleProjectileMesh(facing = 1, scale = 1) {
+        const g = new THREE.Group();
+        const needle = new THREE.Mesh(
+          new THREE.ConeGeometry(0.11 * scale, 0.95 * scale, 10),
+          new THREE.MeshStandardMaterial({ color: 0xf1f5f9, emissive: 0x38bdf8, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.9 })
+        );
+        needle.rotation.z = facing >= 0 ? -Math.PI / 2 : Math.PI / 2;
+        const tail = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11 * scale, 0.11 * scale, 0.18 * scale, 10),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.35 })
+        );
+        tail.rotation.z = Math.PI / 2;
+        tail.position.x = -facing * 0.42 * scale;
+        g.add(needle, tail);
+        return g;
       }
 
       function createGiantMushroomBg(x, y, z, scale = 1, capColor = 0xef4444) {
@@ -894,8 +1372,21 @@
       let rafId = null;
       let lastTime = 0;
 
-      const heroMesh = createFlameHero3D();
+      let heroMesh = createHero3D(shopData.selected);
       scene.add(heroMesh);
+
+      function equipHeroMesh(charId) {
+        const prevPos = heroMesh.position.clone();
+        const prevRotY = heroMesh.rotation.y;
+        const prevVis = heroMesh.visible;
+        scene.remove(heroMesh);
+        heroMesh = createHero3D(charId);
+        heroMesh.position.copy(prevPos);
+        heroMesh.rotation.y = prevRotY;
+        heroMesh.visible = prevVis;
+        scene.add(heroMesh);
+        updateAttackButtonLabel();
+      }
 
       const player = {
         x: 0, y: 1.5, w: 1.1, h: 1.35,
@@ -1503,7 +1994,7 @@
       function triggerFinale() {
         STATE.mode = 'EXPLOSION_FINALE';
         STATE.finaleTimer = 0;
-        STATE.score += 1000;
+        addScoreAndCoins(1000);
         AudioFX.stopBGM();
         AudioFX.finale();
         keys.left = false; keys.right = false;
@@ -1525,7 +2016,7 @@
 
       function executeJump(isFirst) {
         const isSpace = STATE.mode === 'PLAY_BOSS';
-        const jv = isSpace ? 15.8 : 15.2;
+        const jv = (isSpace ? 15.8 : 15.2) * (getCurrentChar().jumpMult || 1.0);
         player.vy = isFirst ? jv : jv * 0.92;
         player.onGround = false; player.coyoteTimer = 0; player.jumpBufferTimer = 0;
         player.squashX = 0.78; player.squashY = 1.28;
@@ -1556,7 +2047,7 @@
         if (!isPlayableMode() || player.dashCooldown > 0) return;
         AudioFX.init();
         player.dashTimer = 0.2; player.dashCooldown = 0.45;
-        player.vx = player.facing * 19.5; player.vy = 1.2;
+        player.vx = player.facing * 19.5 * (getCurrentChar().dashMult || 1.0); player.vy = 1.2;
         player.squashX = 1.32; player.squashY = 0.78;
         AudioFX.dash();
         spawnParticles3D(player.x, player.y + 0.6, 14, [0xf97316, 0xfde047, 0xffffff], 2, 7, 0.45);
@@ -1565,12 +2056,87 @@
       function doStarThrow() {
         if (!isPlayableMode() || player.starCooldown > 0) return;
         AudioFX.init();
-        player.starCooldown = 0.28;
+        const ch = getCurrentChar();
+        player.starCooldown = ch.cooldown;
         AudioFX.starThrow();
-        const mesh = createStarMesh(0.36, 0xfde047);
-        mesh.position.set(player.x + player.facing * 0.8, player.y + 0.85, 0);
-        worldGroup.add(mesh);
-        projectiles.push({ x: mesh.position.x, y: mesh.position.y, vx: player.facing * 18.5, vy: 0, r: 0.45, dmg: 1, life: 1.1, superStar: false, mesh });
+
+        if (ch.id === 'bomby') {
+          const mesh = createBombProjectileMesh(1.0);
+          mesh.position.set(player.x + player.facing * 0.75, player.y + 1.1, 0);
+          worldGroup.add(mesh);
+          projectiles.push({
+            kind: 'bomb', x: mesh.position.x, y: mesh.position.y,
+            vx: player.facing * 12.8, vy: 8.8, gravity: 24.0,
+            r: 0.52, splashRadius: 3.1, dmg: ch.dmg, life: 1.85,
+            superStar: false, pierce: false, mesh
+          });
+        } else if (ch.id === 'leafy') {
+          // Twin rapid spinning razor leaves with slight wave
+          [-0.9, 0.9].forEach((vyOff, idx) => {
+            const mesh = createLeafProjectileMesh(1.0);
+            mesh.position.set(player.x + player.facing * 0.7, player.y + 0.88 + idx * 0.12, 0);
+            worldGroup.add(mesh);
+            projectiles.push({
+              kind: 'leaf', x: mesh.position.x, y: mesh.position.y,
+              vx: player.facing * 17.2, vy: vyOff, wavePhase: idx * Math.PI,
+              r: 0.42, dmg: ch.dmg, life: 0.95,
+              superStar: false, pierce: false, mesh
+            });
+          });
+        } else if (ch.id === 'needle') {
+          const mesh = createNeedleProjectileMesh(player.facing, 1.0);
+          mesh.position.set(player.x + player.facing * 0.9, player.y + 0.88, 0);
+          worldGroup.add(mesh);
+          projectiles.push({
+            kind: 'needle', x: mesh.position.x, y: mesh.position.y,
+            vx: player.facing * 26.5, vy: 0,
+            r: 0.42, dmg: ch.dmg, life: 0.95,
+            superStar: false, pierce: true, hitIds: new Set(), mesh
+          });
+        } else {
+          const mesh = createStarMesh(0.36, 0xfde047);
+          mesh.position.set(player.x + player.facing * 0.8, player.y + 0.85, 0);
+          worldGroup.add(mesh);
+          projectiles.push({
+            kind: 'star', x: mesh.position.x, y: mesh.position.y,
+            vx: player.facing * 18.5, vy: 0,
+            r: 0.45, dmg: ch.dmg, life: 1.1,
+            superStar: false, pierce: false, mesh
+          });
+        }
+      }
+
+      function detonateBomb3D(bx, by, radius, dmg) {
+        AudioFX.explode();
+        addShake(0.28, 0.25);
+        spawnParticles3D(bx, by, 26, [0xf97316, 0xfde047, 0xef4444, 0xffffff], 3.5, 10.5, 0.65);
+        for (const e of enemies) {
+          if (!e.alive) continue;
+          const dx = e.x - bx, dy = (e.y + 0.55) - by;
+          if (dx * dx + dy * dy <= (radius + 0.6) * (radius + 0.6)) {
+            e.hp -= dmg;
+            if (e.hp <= 0) {
+              e.alive = false; e.mesh.visible = false;
+              addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+            }
+          }
+        }
+        for (let k = lavaRocks.length - 1; k >= 0; k--) {
+          const lr = lavaRocks[k];
+          if (lr.warnTimer > 0) continue;
+          const dx = lr.x - bx, dy = lr.y - by;
+          if (dx * dx + dy * dy <= (radius + lr.r) * (radius + lr.r)) {
+            worldGroup.remove(lr.mesh); lavaRocks.splice(k, 1);
+            addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+          }
+        }
+        if (boss && STATE.mode === 'PLAY_BOSS' && boss.state !== 'DEFEATED') {
+          const dx = boss.x - bx, dy = (boss.y + boss.h * 0.5) - by;
+          if (dx * dx + dy * dy <= (radius + 1.8) * (radius + 1.8)) {
+            damageBoss(dmg, bx, by);
+          }
+        }
+        updateHUD();
       }
 
       function doStarlightBurst() {
@@ -1580,17 +2146,60 @@
           return;
         }
         AudioFX.init();
+        const ch = getCurrentChar();
         STATE.starEnergy = 0;
         player.burstTimer = 0.7;
         player.invulnTimer = Math.max(player.invulnTimer, 1.0);
         AudioFX.burst();
         addShake(0.35, 0.35);
         spawnParticles3D(player.x, player.y + 0.8, 30, [0xfde047, 0xf472b6, 0x38bdf8, 0xffffff], 4, 11, 0.75);
-        for (let i = -1; i <= 1; i++) {
-          const mesh = createStarMesh(0.65, 0xf472b6);
-          mesh.position.set(player.x, player.y + 0.85, 0);
-          worldGroup.add(mesh);
-          projectiles.push({ x: player.x, y: player.y + 0.85, vx: player.facing * 20, vy: i * 3.0, r: 0.75, dmg: 4, life: 1.35, superStar: true, mesh });
+
+        if (ch.id === 'bomby') {
+          // Mega Bomb Volley
+          [9.5, 13.5, 17.5].forEach((vxMag, idx) => {
+            const mesh = createBombProjectileMesh(1.45);
+            mesh.position.set(player.x, player.y + 1.2, 0);
+            worldGroup.add(mesh);
+            projectiles.push({
+              kind: 'bomb', x: player.x, y: player.y + 1.2,
+              vx: player.facing * vxMag, vy: 8.5 + idx * 2.0, gravity: 22.0,
+              r: 0.7, splashRadius: 4.2, dmg: 5.5, life: 2.0,
+              superStar: true, pierce: false, mesh
+            });
+          });
+        } else if (ch.id === 'leafy') {
+          // 7-Leaf Razor Storm
+          for (let i = -3; i <= 3; i++) {
+            const mesh = createLeafProjectileMesh(1.45);
+            mesh.position.set(player.x, player.y + 0.9, 0);
+            worldGroup.add(mesh);
+            projectiles.push({
+              kind: 'leaf', x: player.x, y: player.y + 0.9,
+              vx: player.facing * 20.5, vy: i * 2.1, wavePhase: i,
+              r: 0.65, dmg: 2.4, life: 1.35,
+              superStar: true, pierce: true, hitIds: new Set(), mesh
+            });
+          }
+        } else if (ch.id === 'needle') {
+          // 5-Needle Supersonic Piercing Barrage
+          for (let i = -2; i <= 2; i++) {
+            const mesh = createNeedleProjectileMesh(player.facing, 1.35);
+            mesh.position.set(player.x + player.facing * 0.6, player.y + 0.9 + i * 0.25, 0);
+            worldGroup.add(mesh);
+            projectiles.push({
+              kind: 'needle', x: mesh.position.x, y: mesh.position.y,
+              vx: player.facing * 30.0, vy: i * 1.1,
+              r: 0.6, dmg: 3.5, life: 1.2,
+              superStar: true, pierce: true, hitIds: new Set(), mesh
+            });
+          }
+        } else {
+          for (let i = -1; i <= 1; i++) {
+            const mesh = createStarMesh(0.65, 0xf472b6);
+            mesh.position.set(player.x, player.y + 0.85, 0);
+            worldGroup.add(mesh);
+            projectiles.push({ kind: 'star', x: player.x, y: player.y + 0.85, vx: player.facing * 20, vy: i * 3.0, r: 0.75, dmg: 4, life: 1.35, superStar: true, pierce: false, mesh });
+          }
         }
         updateHUD();
       }
@@ -1610,7 +2219,7 @@
         if (!boss || STATE.mode !== 'PLAY_BOSS' || boss.state === 'DEFEATED') return;
         boss.hp = Math.max(0, boss.hp - dmg);
         boss.hurtTimer = 0.16;
-        STATE.score += dmg * 50;
+        addScoreAndCoins(dmg * 50);
         STATE.starEnergy = Math.min(100, STATE.starEnergy + dmg * 6);
         AudioFX.hit(); addShake(0.18, 0.25);
         spawnParticles3D(hx, hy, 16, [0xfde047, 0xe879f9, 0xf97316, 0xffffff], 3, 9, 0.55);
@@ -1622,7 +2231,7 @@
             boss.state = 'DEFEATED';
             boss.mesh.visible = false;
             STATE.bossClearTimer = 1.25;
-            STATE.score += 500;
+            addScoreAndCoins(500);
             player.hp = Math.min(player.maxHp, player.hp + 1);
             AudioFX.portal(); addShake(0.4, 0.4);
             spawnParticles3D(boss.x, boss.y + 1.6, 55, [0xfde047, 0xf97316, 0x38bdf8, 0xf472b6, 0xffffff], 4, 13, 1.1);
@@ -1639,6 +2248,8 @@
         }
         hudHearts.innerHTML = html;
         hudScore.textContent = STATE.score;
+        if (titleWalletEl) titleWalletEl.textContent = shopData.coins;
+        if (shopWalletEl) shopWalletEl.textContent = shopData.coins;
         const pct = Math.round(STATE.starEnergy);
         hudStarBar.style.width = pct + '%';
         if (hudStarBarMobile) hudStarBarMobile.style.width = pct + '%';
@@ -1674,11 +2285,28 @@
           if (p.life <= 0) { worldGroup.remove(p.mesh); particles.splice(i, 1); }
         }
 
-        // Hero idle flame flicker
+        // Pause game simulation while Shop modal is open
+        if (!overlayShop.classList.contains('hidden')) return;
+
+        // Hero idle animation (per character)
         const ud = heroMesh.userData;
-        ud.star.rotation.y += dt * 3.5;
-        ud.star.position.y = 1.96 + Math.sin(STATE.time * 6) * 0.14;
-        ud.tips.forEach((tip, i) => { tip.scale.y = 1 + Math.sin(STATE.time * 16 + i * 1.4) * 0.16; });
+        if (ud.star) {
+          ud.star.rotation.y += dt * 3.5;
+          ud.star.position.y = 1.96 + Math.sin(STATE.time * 6) * 0.14;
+        }
+        if (ud.tips) {
+          ud.tips.forEach((tip, i) => { tip.scale.y = 1 + Math.sin(STATE.time * 16 + i * 1.4) * 0.16; });
+        }
+        if (ud.spark) {
+          const spScale = 0.85 + Math.sin(STATE.time * 24) * 0.3;
+          ud.spark.scale.setScalar(spScale);
+        }
+        if (ud.leafBody) {
+          ud.leafBody.rotation.z = Math.sin(STATE.time * 5) * 0.06;
+        }
+        if (ud.spike) {
+          ud.spike.scale.y = 1 + Math.sin(STATE.time * 10) * 0.05;
+        }
 
         // Portal Warp
         if (STATE.mode === 'PORTAL_WARP') {
@@ -1688,7 +2316,7 @@
           const focusX = portal ? portal.x : 0;
           const focusY = portal ? portal.y : 2;
           camera.position.x += (focusX - camera.position.x) * Math.min(1, dt * 6);
-          camera.position.z = 16.5 - Math.sin(Math.min(1, STATE.warpTimer / 1.4) * Math.PI) * 8.5;
+          camera.position.z = (16.5 * portraitZoom) - Math.sin(Math.min(1, STATE.warpTimer / 1.4) * Math.PI) * 8.5;
           camera.lookAt(focusX, focusY, 0);
           if (STATE.warpTimer >= 1.45) {
             warpOverlay.classList.add('hidden');
@@ -1723,8 +2351,8 @@
         }
 
         if (!isPlayableMode()) {
-          camera.position.set(2 + Math.sin(STATE.time * 0.5) * 1.8, 4.4, 15.8);
-          camera.lookAt(3.5, 2.0, 0);
+          camera.position.set(2 + Math.sin(STATE.time * 0.5) * 1.8, 4.4 + portraitYOffset, 15.8 * portraitZoom);
+          camera.lookAt(3.5, 2.0 + portraitYOffset * 0.6, 0);
           return;
         }
 
@@ -1744,8 +2372,9 @@
         const isFire = STATE.mode === 'PLAY_STAGE3' || (isSpace && STATE.bossTheme === 'FIRE');
         const isThunder = STATE.mode === 'PLAY_STAGE4' || (isSpace && STATE.bossTheme === 'THUNDER');
 
-        const gravity = isSpace ? 27.5 : (isWater ? 32.0 : 37.0);
-        const moveSpeed = 10.6;
+        const curChar = getCurrentChar();
+        const gravity = (isSpace ? 27.5 : (isWater ? 32.0 : 37.0)) * (curChar.gravMult || 1.0);
+        const moveSpeed = curChar.moveSpeed || 10.6;
 
         if (player.dashTimer > 0) {
           player.dashTimer -= dt;
@@ -1948,53 +2577,103 @@
           if (dx * dx + dy * dy < 1.25 * 1.25) {
             c.taken = true; c.mesh.visible = false;
             if (c.respawn !== undefined) c.respawn = 6.5;
-            STATE.score += 100; STATE.starEnergy = Math.min(100, STATE.starEnergy + 15);
+            addScoreAndCoins(100); STATE.starEnergy = Math.min(100, STATE.starEnergy + 15);
             AudioFX.coin();
             spawnParticles3D(c.x, c.y, 8, [0xfde047, 0xfbbf24, 0xffffff], 2, 5.5, 0.4);
             updateHUD();
           }
         }
 
-        // Projectiles
+        // Projectiles (Star, Bomb AOE, Razor Leaf, Piercing Needle)
         for (let i = projectiles.length - 1; i >= 0; i--) {
           const pr = projectiles[i];
-          pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
-          pr.mesh.position.set(pr.x, pr.y, 0); pr.mesh.rotation.z -= dt * 12;
+          if (pr.kind === 'bomb') {
+            pr.vy -= (pr.gravity || 24.0) * dt;
+            pr.x += pr.vx * dt;
+            pr.y += pr.vy * dt;
+            pr.mesh.rotation.z -= dt * 8;
+          } else if (pr.kind === 'leaf') {
+            pr.x += pr.vx * dt;
+            pr.y += (pr.vy + Math.sin(STATE.time * 16 + (pr.wavePhase || 0)) * 2.8) * dt;
+            pr.mesh.rotation.z -= dt * 18;
+            pr.mesh.rotation.x += dt * 10;
+          } else if (pr.kind === 'needle') {
+            pr.x += pr.vx * dt;
+            pr.y += pr.vy * dt;
+          } else {
+            pr.x += pr.vx * dt;
+            pr.y += pr.vy * dt;
+            pr.mesh.rotation.z -= dt * 12;
+          }
+          pr.life -= dt;
+          pr.mesh.position.set(pr.x, pr.y, 0);
 
           let hit = false;
-          for (const e of enemies) {
-            if (!e.alive) continue;
-            if (Math.abs(pr.x - e.x) < 0.9 + pr.r && Math.abs(pr.y - (e.y + 0.55)) < 0.8 + pr.r) {
-              e.hp -= pr.dmg; AudioFX.hit();
-              spawnParticles3D(pr.x, pr.y, 8, [0xfde047, 0xa855f7], 2, 6, 0.4);
-              if (e.hp <= 0) {
-                e.alive = false; e.mesh.visible = false;
-                STATE.score += 200; STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
-                updateHUD();
+          // Bomb detonates on ground impact too
+          if (pr.kind === 'bomb' && pr.y <= 0.35) {
+            detonateBomb3D(pr.x, 0.45, pr.splashRadius || 3.1, pr.dmg);
+            hit = true;
+          }
+
+          if (!hit) {
+            for (let ei = 0; ei < enemies.length; ei++) {
+              const e = enemies[ei];
+              if (!e.alive) continue;
+              if (pr.hitIds && pr.hitIds.has(ei)) continue;
+              if (Math.abs(pr.x - e.x) < 0.9 + pr.r && Math.abs(pr.y - (e.y + 0.55)) < 0.8 + pr.r) {
+                if (pr.kind === 'bomb') {
+                  detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+                  hit = true;
+                  break;
+                }
+                e.hp -= pr.dmg; AudioFX.hit();
+                spawnParticles3D(pr.x, pr.y, 8, pr.kind === 'leaf' ? [0x4ade80, 0xbef264] : (pr.kind === 'needle' ? [0xe2e8f0, 0x38bdf8] : [0xfde047, 0xa855f7]), 2, 6, 0.4);
+                if (e.hp <= 0) {
+                  e.alive = false; e.mesh.visible = false;
+                  addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+                  updateHUD();
+                }
+                if (pr.pierce && pr.hitIds) {
+                  pr.hitIds.add(ei);
+                } else if (!pr.superStar) {
+                  hit = true;
+                  break;
+                }
               }
-              if (!pr.superStar) hit = true;
-              break;
             }
           }
-          // Smash falling lava rocks with Star Throw!
+          // Smash falling lava rocks!
           if (!hit && isFire) {
             for (let k = lavaRocks.length - 1; k >= 0; k--) {
               const lr = lavaRocks[k];
               if (lr.warnTimer > 0) continue;
               if (Math.abs(pr.x - lr.x) < lr.r + pr.r + 0.3 && Math.abs(pr.y - lr.y) < lr.r + pr.r + 0.3) {
+                if (pr.kind === 'bomb') {
+                  detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+                  hit = true;
+                  break;
+                }
                 worldGroup.remove(lr.mesh); lavaRocks.splice(k, 1);
-                STATE.score += 50; STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+                addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
                 AudioFX.hit(); spawnParticles3D(lr.x, lr.y, 12, [0xfde047, 0xf97316], 2, 7, 0.4);
                 updateHUD();
-                if (!pr.superStar) hit = true;
-                break;
+                if (!pr.superStar && !pr.pierce) { hit = true; break; }
               }
             }
           }
           if (!hit && boss && STATE.mode === 'PLAY_BOSS' && boss.state !== 'DEFEATED') {
             if (Math.abs(pr.x - boss.x) < 1.5 + pr.r && pr.y > boss.y && pr.y < boss.y + boss.h + pr.r) {
-              damageBoss(pr.dmg, pr.x, pr.y); hit = true;
+              if (pr.kind === 'bomb') {
+                detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+              } else {
+                damageBoss(pr.dmg, pr.x, pr.y);
+              }
+              hit = true;
             }
+          }
+          if (!hit && pr.life <= 0 && pr.kind === 'bomb') {
+            detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+            hit = true;
           }
           if (hit || pr.life <= 0) { worldGroup.remove(pr.mesh); projectiles.splice(i, 1); }
         }
@@ -2011,7 +2690,7 @@
             if (player.dashTimer > 0 || player.burstTimer > 0 || (player.vy < -2 && player.y > e.y + 0.45)) {
               e.alive = false; e.mesh.visible = false;
               player.vy = 11.5; player.jumpsLeft = 2;
-              STATE.score += 200; STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+              addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
               AudioFX.hit(); spawnParticles3D(e.x, e.y + 0.6, 16, [0xa855f7, 0xfde047, 0xf97316], 3, 7.5, 0.5);
               updateHUD();
             } else damagePlayer(1);
@@ -2030,7 +2709,7 @@
             else if (STATE.mode === 'PLAY_STAGE2') { STATE.nextStage = 'BOSS_WATER'; warpText.textContent = '🌊 ทะลุมิติสู่บอสโลกแห่งน้ำ 3D! 🌊'; }
             else if (STATE.mode === 'PLAY_STAGE3') { STATE.nextStage = 'BOSS_FIRE'; warpText.textContent = '🌋 ทะลุมิติสู่บอสโลกแห่งไฟ 3D! 🌋'; }
             else { STATE.nextStage = 'BOSS_THUNDER'; warpText.textContent = '⚡ ทะลุมิติสู่บอสใหญ่สายฟ้า 3D! ⚡'; }
-            STATE.mode = 'PORTAL_WARP'; STATE.warpTimer = 0; STATE.score += 300;
+            STATE.mode = 'PORTAL_WARP'; STATE.warpTimer = 0; addScoreAndCoins(300);
             AudioFX.portal(); warpOverlay.classList.remove('hidden'); updateHUD();
             return;
           }
@@ -2146,16 +2825,17 @@
           if (mt.y <= 0.2) { spawnParticles3D(mt.x, 0.2, 8, [0xef4444, 0xfde047], 2, 5, 0.4); worldGroup.remove(mt.mesh); meteors.splice(i, 1); }
         }
 
-        // Smooth 2.5D Side-Scroll Camera Tracking
-        const targetCamX = isSpace ? player.x * 0.22 : Math.max(4, Math.min(STATE.worldMaxX - 6, player.x + 2.8));
-        const targetCamY = isSpace ? 4.8 : Math.max(3.8, player.y * 0.42 + 3.6);
+        // Smooth 2.5D Side-Scroll Camera Tracking (auto-widens on portrait mobile)
+        const targetCamX = isSpace ? player.x * (portraitZoom > 1.1 ? 0.12 : 0.22) : Math.max(4, Math.min(STATE.worldMaxX - 6, player.x + (portraitZoom > 1.1 ? 2.2 : 2.8)));
+        const targetCamY = (isSpace ? 4.8 : Math.max(3.8, player.y * 0.42 + 3.6)) + portraitYOffset;
+        const targetCamZ = (isSpace ? 18.8 : 16.0) * portraitZoom;
         camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 6.5);
         camera.position.y += (targetCamY - camera.position.y) * Math.min(1, dt * 5.0);
-        camera.position.z += ((isSpace ? 18.8 : 16.0) - camera.position.z) * Math.min(1, dt * 4.0);
+        camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 4.0);
 
         let sx = 0, sy = 0;
         if (STATE.shakeTime > 0) { sx = (Math.random() - 0.5) * STATE.shakeMag * 2; sy = (Math.random() - 0.5) * STATE.shakeMag * 2; }
-        camera.lookAt(camera.position.x + sx, camera.position.y - 1.3 + sy, 0);
+        camera.lookAt(camera.position.x + sx, camera.position.y - 1.3 - portraitYOffset * 0.25 + sy, 0);
 
         dirLight.position.set(camera.position.x + 12, 22, 16);
         dirLight.target.position.set(camera.position.x, 0, 0);
@@ -2394,6 +3074,7 @@
         handleResize();
         setupStage1(false);
         STATE.mode = 'TITLE';
+        updateAttackButtonLabel();
         updateHUD();
         if (rafId) cancelAnimationFrame(rafId);
         lastTime = 0;
