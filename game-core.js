@@ -53,7 +53,7 @@ function respawnFromCheckpoint() {
   player.hp = player.maxHp;
   player.invulnTimer = 2.0; player.trappedBubble = 0; player.frozenHits = 0;
   player.vx = 0; player.vy = 0;
-  player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
+  player.jumpsLeft = 2; player.airDashLeft = 1; player.dashTimer = 0; player.burstTimer = 0;
   STATE.starEnergy = Math.max(STATE.starEnergy, 35);
 
   if (cp.mode === 'PLAY_BOSS' && cp.bossTheme) {
@@ -146,12 +146,54 @@ function releaseJump() {
 
 function doDash() {
   if (!isPlayableMode() || player.dashCooldown > 0 || player.frozenHits > 0 || player.trappedBubble > 0) return;
+  const inAir = !player.onGround;
+  if (inAir && (player.airDashLeft || 0) <= 0) return;
   AudioFX.init();
-  player.dashTimer = 0.2; player.dashCooldown = 0.45;
-  player.vx = player.facing * 19.5 * (getCurrentChar().dashMult || 1.0); player.vy = 1.2;
+  if (inAir) {
+    player.airDashLeft = 0;
+    player.dashTimer = 0.16;
+    player.dashCooldown = 0.42;
+    player.vx = player.facing * 14.8 * (getCurrentChar().dashMult || 1.0);
+    player.vy = 0.6;
+  } else {
+    player.dashTimer = 0.20;
+    player.dashCooldown = 0.45;
+    player.vx = player.facing * 19.5 * (getCurrentChar().dashMult || 1.0);
+    player.vy = 1.0;
+  }
   player.squashX = 1.32; player.squashY = 0.78;
   AudioFX.dash();
-  spawnParticles3D(player.x, player.y + 0.6, 14, [0xf97316, 0xfde047, 0xffffff], 2, 7, 0.45);
+  spawnParticles3D(player.x, player.y + 0.6, 14, inAir ? [0x38bdf8, 0xfde047, 0xffffff] : [0xf97316, 0xfde047, 0xffffff], 2, 7, 0.45);
+}
+
+function handleEnemyDefeated(e) {
+  e.alive = false;
+  e.mesh.visible = false;
+  player.airDashLeft = 1; // Combat reward: hitting/defeating enemy resets Air-Dash!
+  if (e.isCaptain) {
+    STATE.keysCollected += 1;
+    addScoreAndCoins(350);
+    STATE.starEnergy = Math.min(100, STATE.starEnergy + 30);
+    if (player.hp < player.maxHp) player.hp += 1;
+    AudioFX.portal();
+    vibrateGamepad(150, 0.5, 0.7);
+    spawnParticles3D(e.x, e.y + 1.0, 32, [0xfde047, 0xf59e0b, 0xffffff, 0x38bdf8], 3.5, 10, 0.8);
+    if (STATE.keysCollected >= STATE.keysRequired && STATE.crystalsCollected >= STATE.crystalsRequired) {
+      if (portal && portal.locked) {
+        portal.locked = false;
+        if (portal.sealGroup) portal.sealGroup.visible = false;
+      }
+      showTip('🗝️ ปราบจ่าฝูงออร่าทองครบแล้ว! ประตูมิติปลดล็อกเปิดออกแล้ว!', 4.2);
+    } else if (STATE.keysCollected >= STATE.keysRequired && STATE.crystalsCollected < STATE.crystalsRequired) {
+      showTip('🗝️ ปราบจ่าฝูงครบแล้ว! เหลือเก็บ Crystal อีก ' + (STATE.crystalsRequired - STATE.crystalsCollected) + ' ชิ้น', 3.4);
+    } else {
+      showTip('🗝️ ปราบจ่าฝูงออร่าทองได้ ' + STATE.keysCollected + '/' + STATE.keysRequired + ' ตัวแล้ว! (+1 ♥)', 3.2);
+    }
+  } else {
+    addScoreAndCoins(220);
+    STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+  }
+  updateHUD();
 }
 
 function doStarThrow() {
@@ -229,9 +271,9 @@ function detonateBomb3D(bx, by, radius, dmg) {
     const dx = e.x - bx, dy = (e.y + 0.55) - by;
     if (dx * dx + dy * dy <= (radius + 0.6) * (radius + 0.6)) {
       e.hp -= dmg;
+      player.airDashLeft = 1;
       if (e.hp <= 0) {
-        e.alive = false; e.mesh.visible = false;
-        addScoreAndCoins(200); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+        handleEnemyDefeated(e);
       }
     }
   }
@@ -422,16 +464,27 @@ function updateHUD() {
   const hudCrys = document.getElementById('hud-crystals');
   const hudCrysTxt = document.getElementById('hud-crystals-text');
   if (hudCrys && hudCrysTxt) {
-    if (STATE.crystalsRequired > 0 && STATE.mode !== 'PLAY_BOSS') {
+    const hasGoal = (STATE.keysRequired > 0 || STATE.crystalsRequired > 0) && STATE.mode !== 'PLAY_BOSS';
+    if (hasGoal) {
       hudCrys.classList.remove('hidden');
-      const done = STATE.crystalsCollected >= STATE.crystalsRequired;
-      hudCrysTxt.textContent = done
-        ? 'Crystal 3/3 ✓ เปิดประตูบอสแล้ว!'
-        : 'Crystal ' + STATE.crystalsCollected + '/' + STATE.crystalsRequired;
+      const keysDone = STATE.keysCollected >= STATE.keysRequired;
+      const crysDone = STATE.crystalsCollected >= STATE.crystalsRequired;
+      const allDone = keysDone && crysDone;
+      if (allDone) {
+        hudCrysTxt.textContent = (STATE.crystalsRequired > 0)
+          ? '✓ ครบแล้ว! เปิดประตูบอสแล้ว!'
+          : '🗝️ จ่าฝูง ' + STATE.keysCollected + '/' + STATE.keysRequired + ' ✓ เปิดประตูแล้ว!';
+      } else if (STATE.crystalsRequired > 0) {
+        hudCrysTxt.textContent = '🗝️ ' + STATE.keysCollected + '/' + STATE.keysRequired + ' • 💎 ' + STATE.crystalsCollected + '/' + STATE.crystalsRequired;
+      } else {
+        hudCrysTxt.textContent = '🗝️ จ่าฝูง ' + STATE.keysCollected + '/' + STATE.keysRequired;
+      }
       hudCrys.className = 'absolute top-2 left-2 z-15 flex items-center gap-1.5 rounded-full px-3 py-1 shadow-lg backdrop-blur-xs pointer-events-none border ' + (
-        done
+        allDone
           ? 'bg-emerald-950/90 border-emerald-400/80 text-emerald-200'
-          : 'bg-slate-950/85 border-fuchsia-400/65 text-fuchsia-200'
+          : (STATE.crystalsRequired > 0
+              ? 'bg-slate-950/85 border-fuchsia-400/65 text-fuchsia-200'
+              : 'bg-slate-950/85 border-amber-400/75 text-amber-200')
       );
     } else {
       hudCrys.classList.add('hidden');
@@ -635,7 +688,7 @@ function update(dt) {
       if (player.vy <= 0 && prevY >= p.y - 0.3 && player.y <= p.y) {
         player.y = p.y;
         if (player.vy < -6) { player.squashX = 1.22; player.squashY = 0.8; }
-        player.vy = 0; player.onGround = true; player.coyoteTimer = 0.13; player.jumpsLeft = 2;
+        player.vy = 0; player.onGround = true; player.coyoteTimer = 0.13; player.jumpsLeft = 2; player.airDashLeft = 1;
         player.lastSafeX = player.x; player.lastSafeY = player.y + 0.5;
         if (player.jumpBufferTimer > 0) executeJump(true);
       }
@@ -692,7 +745,7 @@ function update(dt) {
       if (player.x + 0.5 > g.x && player.x - 0.5 < g.x + g.w && player.y + 1.1 > g.y && player.y < g.y + g.h) {
         if (g.dir === 'up') {
           player.vy = Math.max(player.vy, g.power);
-          player.jumpsLeft = 2; player.squashX = 0.82; player.squashY = 1.24;
+          player.jumpsLeft = 2; player.airDashLeft = 1; player.squashX = 0.82; player.squashY = 1.24;
         } else if (g.dir === 'right') {
           player.vx = Math.max(player.vx, g.power);
           player.vy = Math.max(player.vy, 4.2);
@@ -873,10 +926,9 @@ function update(dt) {
             if (e.parts && e.parts.head) e.parts.head.visible = false;
             if (e.parts && e.parts.limbs) e.parts.limbs.visible = false;
           }
+          player.airDashLeft = 1;
           if (e.hp <= 0) {
-            e.alive = false; e.mesh.visible = false;
-            addScoreAndCoins(220); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
-            updateHUD();
+            handleEnemyDefeated(e);
           }
           if (pr.pierce && pr.hitIds) {
             pr.hitIds.add(ei);
@@ -1008,6 +1060,12 @@ function update(dt) {
     const dxP = player.x - e.x;
     const distP = Math.abs(dxP);
     const p = e.parts || {};
+    const bY = e.baseY || 0;
+    if (e.isCaptain && e.captainAura && e.captainKey) {
+      e.captainAura.rotation.z += dt * 3.8;
+      e.captainKey.rotation.y += dt * 4.5;
+      e.captainKey.position.y = 2.15 + Math.sin(STATE.time * 5 + e.x) * 0.16;
+    }
 
     if (e.kind === 'angry_shroom') {
       // Charges aggressively when spotting the player!
@@ -1028,7 +1086,7 @@ function update(dt) {
         p.footR.position.z = -Math.sin(STATE.time * stepFreq + e.x) * 0.22;
       }
       e.mesh.rotation.z = charging ? -e.facing * 0.18 : 0;
-      e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * stepFreq + e.x)) * (charging ? 0.22 : 0.12), 0);
+      e.y = bY; e.mesh.position.set(e.x, bY + Math.abs(Math.sin(STATE.time * stepFreq + e.x)) * (charging ? 0.22 : 0.12), 0);
 
     } else if (e.kind === 'shell_turtle') {
       // Patrols upright, then retracts & spins at high speed when close or hit!
@@ -1044,14 +1102,14 @@ function update(dt) {
       e.facing = e.vx >= 0 ? 1 : -1;
       if (e.aiState === 'SHELL_SPIN') {
         if (p.shell) p.shell.rotation.y += dt * 16;
-        e.mesh.position.set(e.x, 0.08, 0);
+        e.y = bY; e.mesh.position.set(e.x, bY + 0.08, 0);
       } else {
         e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
         if (p.legL && p.legR) {
           p.legL.rotation.z = Math.sin(STATE.time * 8 + e.x) * 0.35;
           p.legR.rotation.z = -Math.sin(STATE.time * 8 + e.x) * 0.35;
         }
-        e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * 8 + e.x)) * 0.10, 0);
+        e.y = bY; e.mesh.position.set(e.x, bY + Math.abs(Math.sin(STATE.time * 8 + e.x)) * 0.10, 0);
       }
 
     } else if (e.kind === 'fire_dragon') {
@@ -1079,7 +1137,7 @@ function update(dt) {
           p.legR.rotation.z = -Math.sin(STATE.time * 6 + e.x) * 0.28;
         }
       }
-      e.mesh.position.set(e.x, Math.abs(Math.sin(STATE.time * 5 + e.x)) * 0.08, 0);
+      e.y = bY; e.mesh.position.set(e.x, bY + Math.abs(Math.sin(STATE.time * 5 + e.x)) * 0.08, 0);
 
     } else if (e.kind === 'chill_ghost') {
       // Boo / Shy-Stalker AI: stalks when player looks away, freezes & fades when looked at!
@@ -1112,26 +1170,26 @@ function update(dt) {
     } else if (e.kind === 'sock_spider') {
       // Leaping Hopper + Spark burst on landing!
       e.aiTimer -= dt;
-      if (e.y <= 0.01 && e.aiTimer <= 0 && distP < 13) {
+      if (e.y <= bY + 0.01 && e.aiTimer <= 0 && distP < 13) {
         e.vy = 11.2;
         e.facing = dxP >= 0 ? 1 : -1;
         e.vx = e.facing * 5.6;
         e.aiTimer = 1.65;
         AudioFX.jump();
       }
-      const wasAirborne = e.y > 0.05;
+      const wasAirborne = e.y > bY + 0.05;
       e.vy -= 26 * dt;
       e.x += e.vx * dt;
       e.y += e.vy * dt;
       if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
       if (e.x > e.maxX) { e.x = e.maxX; e.vx = -Math.abs(e.vx); }
-      if (e.y <= 0) {
-        e.y = 0; e.vy = 0;
+      if (e.y <= bY) {
+        e.y = bY; e.vy = 0;
         if (wasAirborne && distP < 14) {
           e.vx *= 0.2;
-          spawnEnemyProjectile3D(e.x - 0.5, 0.42, -7.2, 0, 'spark_orb', 0);
-          spawnEnemyProjectile3D(e.x + 0.5, 0.42, 7.2, 0, 'spark_orb', 0);
-          spawnParticles3D(e.x, 0.3, 10, [0xfef08a, 0x38bdf8, 0xef4444], 2, 6, 0.35);
+          spawnEnemyProjectile3D(e.x - 0.5, bY + 0.42, -7.2, 0, 'spark_orb', 0);
+          spawnEnemyProjectile3D(e.x + 0.5, bY + 0.42, 7.2, 0, 'spark_orb', 0);
+          spawnParticles3D(e.x, bY + 0.3, 10, [0xfef08a, 0x38bdf8, 0xef4444], 2, 6, 0.35);
         }
       }
       e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
@@ -1151,7 +1209,7 @@ function update(dt) {
         AudioFX.lavaDrop();
         spawnParticles3D(e.x, e.y + 1.45, 10, [0xfacc15, 0xf97316, 0xef4444], 2, 6, 0.4);
       }
-      e.mesh.position.set(e.x, 0, 0);
+      e.y = bY; e.mesh.position.set(e.x, bY, 0);
 
     } else if (e.kind === 'web_spider') {
       // Hanging Purple Spider: drops swiftly on silk web when player nears, fires plasma web, then reels back up!
@@ -1195,11 +1253,9 @@ function update(dt) {
     if (Math.abs(player.x - e.x) < 1.05 && Math.abs((player.y + 0.65) - (e.y + 0.65)) < 1.0) {
       const isStomp = (player.vy < -1.8 && player.y > e.y + 0.45);
       if (player.dashTimer > 0 || player.burstTimer > 0) {
-        e.alive = false; e.mesh.visible = false;
-        player.vy = 10.5; player.jumpsLeft = 2;
-        addScoreAndCoins(220); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+        player.vy = 10.5; player.jumpsLeft = 2; player.airDashLeft = 1;
         AudioFX.hit(); spawnParticles3D(e.x, e.y + 0.6, 16, [0xa855f7, 0xfde047, 0xf97316], 3, 7.5, 0.5);
-        updateHUD();
+        handleEnemyDefeated(e);
       } else if (isStomp) {
         if (e.spiky) {
           // Spiky Fire Dragon hurts if stomped directly!
@@ -1214,11 +1270,9 @@ function update(dt) {
           player.vy = 11.5; player.jumpsLeft = 2;
           AudioFX.hit();
         } else {
-          e.alive = false; e.mesh.visible = false;
-          player.vy = 11.5; player.jumpsLeft = 2;
-          addScoreAndCoins(220); STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+          player.vy = 11.5; player.jumpsLeft = 2; player.airDashLeft = 1;
           AudioFX.hit(); spawnParticles3D(e.x, e.y + 0.6, 16, [0xa855f7, 0xfde047, 0xf97316], 3, 7.5, 0.5);
-          updateHUD();
+          handleEnemyDefeated(e);
         }
       } else {
         damagePlayer(1);
@@ -1291,11 +1345,15 @@ function update(dt) {
       vibrateGamepad(120, 0.4, 0.6);
       spawnParticles3D(cr.x, cr.y, 26, [0xe879f9, 0x67e8f9, 0xfde047, 0xffffff], 3, 9.5, 0.75);
       if (STATE.crystalsCollected >= STATE.crystalsRequired) {
-        if (portal && portal.locked) {
-          portal.locked = false;
-          if (portal.sealGroup) portal.sealGroup.visible = false;
+        if (STATE.keysCollected >= STATE.keysRequired) {
+          if (portal && portal.locked) {
+            portal.locked = false;
+            if (portal.sealGroup) portal.sealGroup.visible = false;
+          }
+          showTip('💎 เก็บ Crystal ครบ 3/3 และปราบจ่าฝูงครบแล้ว! ประตูบอสเปิดออกแล้ว!', 4.2);
+        } else {
+          showTip('💎 เก็บ Crystal ครบ 3/3 แล้ว! เหลือปราบจ่าฝูงออร่าทองอีก ' + (STATE.keysRequired - STATE.keysCollected) + ' ตัว', 3.6);
         }
-        showTip('💎 เก็บ Crystal ครบ 3/3 ชิ้นแล้ว! ประตูมิติสู่ลานบอสเปิดออกแล้ว!', 4.2);
       } else {
         showTip('💎 เก็บ Crystal ชิ้นที่ ' + STATE.crystalsCollected + '/3 แล้ว! (เหลืออีก ' + (STATE.crystalsRequired - STATE.crystalsCollected) + ' ชิ้น)', 3.0);
       }
@@ -1314,11 +1372,18 @@ function update(dt) {
     }
     const dx = player.x - portal.x, dy = (player.y + 0.7) - portal.y;
     if (dx * dx + dy * dy < 2.2 * 2.2) {
-      if (portal.locked && STATE.crystalsCollected < STATE.crystalsRequired) {
+      const needKeys = STATE.keysCollected < STATE.keysRequired;
+      const needCrys = STATE.crystalsCollected < STATE.crystalsRequired;
+      if (portal.locked && (needKeys || needCrys)) {
         if (STATE.portalLockTipCd <= 0) {
-          const missing = crystals.find(c => !c.taken);
-          const dirHint = missing ? (missing.x < player.x ? ' ← ย้อนกลับไปเก็บทางซ้าย' : '') : '';
-          showTip('🔒 ประตูบอสยังล็อกอยู่! เก็บ Crystal ให้ครบ 3/3 ก่อน (ตอนนี้ ' + STATE.crystalsCollected + '/3)' + dirHint, 3.2);
+          const msgs = [];
+          if (needKeys) msgs.push('ปราบจ่าฝูงออร่าทอง ' + STATE.keysCollected + '/' + STATE.keysRequired);
+          if (needCrys) msgs.push('เก็บ Crystal ' + STATE.crystalsCollected + '/' + STATE.crystalsRequired);
+          const missingCap = needKeys ? enemies.find(e => e.alive && e.isCaptain) : null;
+          const missingCry = needCrys ? crystals.find(c => !c.taken) : null;
+          const target = missingCap || missingCry;
+          const dirHint = target ? (target.x < player.x ? ' ← ย้อนกลับไปทางซ้าย' : '') : '';
+          showTip('🔒 ประตูมิติยังล็อกอยู่! ต้อง ' + msgs.join(' และ ') + dirHint, 3.4);
           AudioFX.hurt();
           STATE.portalLockTipCd = 1.6;
         }

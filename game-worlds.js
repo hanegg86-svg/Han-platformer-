@@ -10,6 +10,8 @@ const STATE = {
   subStage: 1,
   crystalsCollected: 0,
   crystalsRequired: 0,
+  keysCollected: 0,
+  keysRequired: 0,
   portalLockTipCd: 0,
   spaceMeteorTimer: 1.2,
   checkpoint: { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 },
@@ -53,7 +55,7 @@ const player = {
   x: 0, y: 1.5, w: 1.1, h: 1.35,
   vx: 0, vy: 0, facing: 1,
   hp: 5, maxHp: 5,
-  onGround: false, coyoteTimer: 0, jumpBufferTimer: 0, jumpsLeft: 2,
+  onGround: false, coyoteTimer: 0, jumpBufferTimer: 0, jumpsLeft: 2, airDashLeft: 1,
   dashTimer: 0, dashCooldown: 0, starCooldown: 0, invulnTimer: 0, burstTimer: 0,
   trappedBubble: 0, frozenHits: 0, shieldTipCd: 0,
   squashX: 1, squashY: 1
@@ -592,12 +594,36 @@ function getStageEnemyRoster() {
   return ['angry_shroom'];
 }
 
+function promoteEnemyToCaptain(e) {
+  if (!e || e.isCaptain) return;
+  e.isCaptain = true;
+  e.hp = Math.max(e.hp + 2, 4);
+  e.maxHp = e.hp;
+  e.mesh.scale.set(1.26, 1.26, 1.26);
+
+  // Golden spinning aura ring + floating crown diamond above captain
+  const aura = new THREE.Mesh(
+    new THREE.TorusGeometry(0.92, 0.07, 8, 22),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })
+  );
+  aura.rotation.x = Math.PI / 2;
+  aura.position.y = 0.25;
+  const keyGem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.32, 0),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.0, roughness: 0.15, metalness: 0.4 })
+  );
+  keyGem.position.y = 2.15;
+  e.mesh.add(aura, keyGem);
+  e.captainAura = aura;
+  e.captainKey = keyGem;
+}
+
 function addEnemies3D(specs, colorHex) {
   const roster = getStageEnemyRoster();
-  specs.forEach(([ex, minX, maxX, vx], idx) => {
+  specs.forEach(([ex, minX, maxX, vx, ey = 0], idx) => {
     const kind = roster[idx % roster.length];
     const { group: eg, parts } = createThemedEnemy3D(kind);
-    let startY = 0;
+    let startY = ey;
     let baseVx = vx;
     let hp = 2;
     let spiky = false;
@@ -610,11 +636,11 @@ function addEnemies3D(specs, colorHex) {
       hp = 3;
       spiky = true;
     } else if (kind === 'chill_ghost') {
-      startY = 2.6;
+      startY = Math.max(ey + 2.4, 2.6);
       baseVx = vx * 0.7;
       hp = 2;
     } else if (kind === 'web_spider') {
-      startY = 5.6;
+      startY = Math.max(ey + 5.2, 5.6);
       baseVx = 0;
       hp = 2;
     } else if (kind === 'sock_spider') {
@@ -627,7 +653,7 @@ function addEnemies3D(specs, colorHex) {
     enemies.push({
       x: ex, y: startY, baseY: startY, w: 1.2, h: 1.25,
       minX, maxX, vx: baseVx, baseSpeed: Math.abs(baseVx || 3.2), vy: 0,
-      hp, maxHp: hp, alive: true, spiky, kind,
+      hp, maxHp: hp, alive: true, spiky, kind, isCaptain: false,
       aiState: 'PATROL', aiTimer: 1.0 + (idx % 3) * 0.65,
       shootTimer: 1.5 + (idx % 3) * 0.7, facing: baseVx >= 0 ? 1 : -1,
       mesh: eg, parts
@@ -1187,23 +1213,45 @@ function extendStageSection(theme) {
     addCoins3D([[77.5, 7.5], [79.5, 7.5], [141.5, 7.5], [143.5, 7.5]]);
     enemies.forEach(e => { e.vx *= 1.25; });
   }
+  // Elevated Platform Guards (Feature 4: Guard mandatory floating platforms so player can't just fly over!)
+  addEnemies3D([
+    [125.5, 123.3, 127.8, 2.4, 3.85],
+    [133.4, 131.3, 135.5, -2.5, 5.95],
+    [146.7, 144.3, 149.1, 2.5, 4.15]
+  ], cfg.enemyCol);
+
+  // Promote 2 Golden Key-Bearer Captains (Feature 2: One in first half, one guarding the second half!)
+  const firstHalfCands = enemies.filter(e => e.x >= 35 && e.x <= 95);
+  const secondHalfCands = enemies.filter(e => e.x >= 122 && e.x <= 165);
+  const cap1 = firstHalfCands[Math.floor(firstHalfCands.length / 2)] || enemies[0];
+  const cap2 = secondHalfCands[secondHalfCands.length - 1] || enemies[enemies.length - 1];
+  let capCount = 0;
+  if (cap1) { promoteEnemyToCaptain(cap1); capCount++; }
+  if (cap2 && cap2 !== cap1) { promoteEnemyToCaptain(cap2); capCount++; }
+
   // Move portal to extended end of stage!
   portal = createPortal3D(cfg.portalX, 2.2);
 
-  // Stage X-3 Boss-Key Puzzle: Collect 3 Crystal Shards to unseal the Boss Portal!
+  // Lock portal on ALL adventure stages until Golden Key-Bearer Captains (+ 3 Crystals on Stage X-3) are cleared!
+  STATE.keysCollected = 0;
+  STATE.keysRequired = capCount;
   STATE.crystalsCollected = 0;
   STATE.crystalsRequired = (sub === 3) ? 3 : 0;
-  if (sub === 3) {
-    portal.locked = true;
-    // Add glowing lock-seal X-bars in front of portal until 3/3 crystals are collected
+  portal.locked = (STATE.keysRequired > 0 || STATE.crystalsRequired > 0);
+  if (portal.locked) {
     const sealGroup = new THREE.Group();
-    const barMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.85, roughness: 0.2 });
+    const sealCol = (sub === 3) ? 0xf43f5e : 0xfacc15;
+    const sealEm = (sub === 3) ? 0xe11d48 : 0xd97706;
+    const barMat = new THREE.MeshStandardMaterial({ color: sealCol, emissive: sealEm, emissiveIntensity: 0.85, roughness: 0.2 });
     const b1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.28), barMat); b1.rotation.z = Math.PI / 4;
     const b2 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.28), barMat); b2.rotation.z = -Math.PI / 4;
     sealGroup.add(b1, b2);
     sealGroup.position.set(cfg.portalX, 2.2, 0.55);
     worldGroup.add(sealGroup);
     portal.sealGroup = sealGroup;
+  }
+
+  if (sub === 3) {
 
     // Place 3 glowing Crystal Shards on elevated puzzle spots across the stage
     const crystalSpots = [
@@ -1702,6 +1750,7 @@ function setupBossStage(theme = 'MUSHROOM') {
   STATE.bossTheme = theme;
   STATE.bossClearTimer = 0;
   STATE.crystalsRequired = 0; STATE.crystalsCollected = 0;
+  STATE.keysRequired = 0; STATE.keysCollected = 0;
   STATE.checkpoint = { active: true, mode: 'PLAY_BOSS', bossTheme: theme, x: -7.5, y: 2.0 };
   STATE.lightningFlash = 0;
 
