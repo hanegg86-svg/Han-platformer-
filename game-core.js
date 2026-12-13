@@ -196,7 +196,7 @@ function doStarThrow() {
 
 function detonateBomb3D(bx, by, radius, dmg) {
   AudioFX.explode();
-  addShake(0.28, 0.25);
+  addShake(0.28, 0.25); vibrateGamepad(140, 0.45, 0.7);
   spawnParticles3D(bx, by, 26, [0xf97316, 0xfde047, 0xef4444, 0xffffff], 3.5, 10.5, 0.65);
   for (const e of enemies) {
     if (!e.alive) continue;
@@ -249,7 +249,7 @@ function doStarlightBurst() {
   player.burstTimer = 0.7;
   player.invulnTimer = Math.max(player.invulnTimer, 1.0);
   AudioFX.burst();
-  addShake(0.35, 0.35);
+  addShake(0.35, 0.35); vibrateGamepad(220, 0.6, 0.9);
   spawnParticles3D(player.x, player.y + 0.8, 30, [0xfde047, 0xf472b6, 0x38bdf8, 0xffffff], 4, 11, 0.75);
 
   if (ch.id === 'bomby') {
@@ -307,7 +307,7 @@ function damagePlayer(amt = 1) {
   player.hp = Math.max(0, player.hp - amt);
   player.invulnTimer = 1.25;
   player.vy = 9.0; player.vx = -player.facing * 6.5;
-  AudioFX.hurt(); addShake(0.25, 0.3);
+  AudioFX.hurt(); addShake(0.25, 0.3); vibrateGamepad(180, 0.55, 0.85);
   spawnParticles3D(player.x, player.y + 0.7, 15, [0xf43f5e, 0xf97316, 0xffffff], 2, 7, 0.5);
   updateHUD();
   if (player.hp <= 0) triggerGameOver();
@@ -481,7 +481,7 @@ function update(dt) {
     player.dashTimer -= dt;
     spawnParticles3D(player.x, player.y + 0.6, 2, [0xf97316, 0xfde047], 1, 3, 0.28);
   } else {
-    const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const dir = ((keys.right || gpState.right) ? 1 : 0) - ((keys.left || gpState.left) ? 1 : 0);
     const accel = (isIce && player.onGround) ? 5.0 : (player.onGround ? 22 : 16);
     if (dir !== 0) {
       player.facing = dir;
@@ -959,6 +959,7 @@ function animate(ts) {
   if (!lastTime) lastTime = ts;
   const dt = Math.min(0.05, (ts - lastTime) / 1000);
   lastTime = ts;
+  pollGamepad();
   update(dt);
   renderer.render(scene, camera);
   rafId = requestAnimationFrame(animate);
@@ -1184,6 +1185,185 @@ function initIntroTrailer() {
       closeIntroTrailer(true);
     }
   }, 3000);
+}
+
+
+// ============================================================
+// Nintendo Switch Pro Controller (Bluetooth) — HTML5 Gamepad API
+// ============================================================
+const hudGamepad = document.getElementById('hud-gamepad');
+const gpState = {
+  connected: false,
+  index: null,
+  left: false,
+  right: false,
+  prevJump: false,
+  prevDash: false,
+  prevBurst: false,
+  prevPlus: false,
+  prevMinus: false
+};
+
+function getActiveGamepad() {
+  if (!navigator.getGamepads) return null;
+  const pads = navigator.getGamepads();
+  if (!pads) return null;
+  if (gpState.index !== null && pads[gpState.index] && pads[gpState.index].connected) {
+    return pads[gpState.index];
+  }
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i].connected) {
+      gpState.index = i;
+      return pads[i];
+    }
+  }
+  return null;
+}
+
+function vibrateGamepad(duration = 140, weak = 0.4, strong = 0.7) {
+  const gp = getActiveGamepad();
+  if (!gp) return;
+  try {
+    if (gp.vibrationActuator && typeof gp.vibrationActuator.playEffect === 'function') {
+      gp.vibrationActuator.playEffect('dual-rumble', {
+        startDelay: 0,
+        duration,
+        weakMagnitude: weak,
+        strongMagnitude: strong
+      }).catch(() => {});
+    }
+  } catch (_) {}
+}
+
+function updateGamepadBadge(connected, idText = '') {
+  gpState.connected = connected;
+  if (!hudGamepad) return;
+  if (connected) {
+    const isNintendo = /nintendo|pro controller|joy-con|057e/i.test(idText);
+    hudGamepad.textContent = isNintendo ? '🎮 Pro Controller' : '🎮 Gamepad';
+    hudGamepad.classList.remove('hidden');
+  } else {
+    hudGamepad.classList.add('hidden');
+  }
+}
+
+window.addEventListener('gamepadconnected', (e) => {
+  gpState.index = e.gamepad.index;
+  updateGamepadBadge(true, e.gamepad.id || '');
+  vibrateGamepad(120, 0.35, 0.5);
+  showTip('🎮 เชื่อมต่อจอย Bluetooth แล้ว! (B/A โดด • Y/X โจมตี • R/ZR พุ่ง • L/ZL ท่าไม้ตาย • + เริ่ม • - ร้านค้า)', 4.5);
+});
+
+window.addEventListener('gamepaddisconnected', (e) => {
+  if (gpState.index === e.gamepad.index) {
+    gpState.index = null;
+    gpState.left = false;
+    gpState.right = false;
+    updateGamepadBadge(false);
+    showTip('🎮 ยกเลิกการเชื่อมต่อจอยแล้ว', 2.2);
+  }
+});
+
+function pollGamepad() {
+  const gp = getActiveGamepad();
+  if (!gp) {
+    if (gpState.connected) {
+      gpState.left = false;
+      gpState.right = false;
+      updateGamepadBadge(false);
+    }
+    return;
+  }
+  if (!gpState.connected) updateGamepadBadge(true, gp.id || '');
+
+  const btn = (idx) => !!(gp.buttons && gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.45));
+  const ax0 = (gp.axes && gp.axes.length > 0) ? gp.axes[0] : 0;
+
+  // Movement: Left Analog Stick or D-Pad (Left=14, Right=15)
+  const wantLeft = ax0 < -0.26 || btn(14);
+  const wantRight = ax0 > 0.26 || btn(15);
+  gpState.left = wantLeft;
+  gpState.right = wantRight;
+  if (elLeft) flashBtn(elLeft, keys.left || gpState.left);
+  if (elRight) flashBtn(elRight, keys.right || gpState.right);
+
+  // Nintendo Switch Pro Controller Mapping (Standard W3C Gamepad API):
+  // B (0) or A (1) = Jump | Y (2) or X (3) = Attack | R (5) or ZR (7) = Dash
+  // L (4) or ZL (6) = Starlight Burst | Plus (9) = Start/Skip/Respawn | Minus (8) = Shop
+  const jumpNow = btn(0) || btn(1);
+  const atkNow = btn(2) || btn(3);
+  const dashNow = btn(5) || btn(7);
+  const burstNow = btn(4) || btn(6);
+  const plusNow = btn(9);
+  const minusNow = btn(8);
+
+  // Skip Intro Trailer with +, B, or A
+  if (overlayIntro && !overlayIntro.classList.contains('hidden')) {
+    if ((plusNow && !gpState.prevPlus) || (jumpNow && !gpState.prevJump)) {
+      closeIntroTrailer(false);
+    }
+    gpState.prevJump = jumpNow;
+    gpState.prevPlus = plusNow;
+    gpState.prevMinus = minusNow;
+    return;
+  }
+
+  // Toggle Shop with Minus (-)
+  if (minusNow && !gpState.prevMinus) {
+    if (overlayShop.classList.contains('hidden')) openShop();
+    else closeShop();
+  }
+
+  // Start / Respawn / Replay with Plus (+)
+  if (plusNow && !gpState.prevPlus) {
+    if (!overlayShop.classList.contains('hidden')) {
+      closeShop();
+    } else if (!overlayTitle.classList.contains('hidden')) {
+      startNewGame('STAGE1');
+    } else if (!overlayGameOver.classList.contains('hidden')) {
+      respawnFromCheckpoint();
+    } else if (!overlayVictory.classList.contains('hidden')) {
+      startNewGame('STAGE1');
+    }
+  }
+
+  // Gameplay actions when playable & Shop closed
+  if (isPlayableMode() && overlayShop.classList.contains('hidden')) {
+    if (jumpNow && !gpState.prevJump) {
+      if (elJump) flashBtn(elJump, true);
+      doJump();
+    } else if (!jumpNow && gpState.prevJump) {
+      if (elJump) flashBtn(elJump, false);
+      releaseJump();
+    }
+
+    if (atkNow) {
+      if (elStar) flashBtn(elStar, true);
+      doStarThrow();
+    } else if (elStar) {
+      flashBtn(elStar, false);
+    }
+
+    if (dashNow && !gpState.prevDash) {
+      if (elDash) flashBtn(elDash, true);
+      doDash();
+    } else if (!dashNow && gpState.prevDash && elDash) {
+      flashBtn(elDash, false);
+    }
+
+    if (burstNow && !gpState.prevBurst) {
+      if (btnBurst) flashBtn(btnBurst, true);
+      doStarlightBurst();
+    } else if (!burstNow && gpState.prevBurst && btnBurst) {
+      flashBtn(btnBurst, false);
+    }
+  }
+
+  gpState.prevJump = jumpNow;
+  gpState.prevDash = dashNow;
+  gpState.prevBurst = burstNow;
+  gpState.prevPlus = plusNow;
+  gpState.prevMinus = minusNow;
 }
 
 window.onload = () => {
