@@ -381,6 +381,25 @@ function updateHUD() {
   if (hudStarBarMobile) hudStarBarMobile.style.width = pct + '%';
   btnBurst.classList.toggle('burst-ready', pct >= 100);
 
+  const hudCrys = document.getElementById('hud-crystals');
+  const hudCrysTxt = document.getElementById('hud-crystals-text');
+  if (hudCrys && hudCrysTxt) {
+    if (STATE.crystalsRequired > 0 && STATE.mode !== 'PLAY_BOSS') {
+      hudCrys.classList.remove('hidden');
+      const done = STATE.crystalsCollected >= STATE.crystalsRequired;
+      hudCrysTxt.textContent = done
+        ? 'Crystal 3/3 ✓ เปิดประตูบอสแล้ว!'
+        : 'Crystal ' + STATE.crystalsCollected + '/' + STATE.crystalsRequired;
+      hudCrys.className = 'absolute top-2 left-2 z-15 flex items-center gap-1.5 rounded-full px-3 py-1 shadow-lg backdrop-blur-xs pointer-events-none border ' + (
+        done
+          ? 'bg-emerald-950/90 border-emerald-400/80 text-emerald-200'
+          : 'bg-slate-950/85 border-fuchsia-400/65 text-fuchsia-200'
+      );
+    } else {
+      hudCrys.classList.add('hidden');
+    }
+  }
+
   if (boss && STATE.mode === 'PLAY_BOSS') {
     const bp = Math.max(0, Math.round((boss.hp / boss.maxHp) * 100));
     bossHpFill.style.width = bp + '%';
@@ -939,14 +958,58 @@ function update(dt) {
     }
   }
 
+  // Stage X-3 Crystal Shard Collection Puzzle
+  if (STATE.portalLockTipCd > 0) STATE.portalLockTipCd -= dt;
+  for (const cr of crystals) {
+    if (cr.taken) continue;
+    cr.gem.rotation.y += dt * 3.2;
+    cr.halo.rotation.x += dt * 2.4;
+    cr.halo.rotation.y -= dt * 2.0;
+    cr.mesh.position.y = cr.y + Math.sin(STATE.time * 4 + cr.id) * 0.25;
+    if (Math.hypot(player.x - cr.x, (player.y + 0.7) - cr.y) < 1.35) {
+      cr.taken = true;
+      cr.mesh.visible = false;
+      STATE.crystalsCollected += 1;
+      addScoreAndCoins(250);
+      STATE.starEnergy = Math.min(100, STATE.starEnergy + 25);
+      AudioFX.portal();
+      vibrateGamepad(120, 0.4, 0.6);
+      spawnParticles3D(cr.x, cr.y, 26, [0xe879f9, 0x67e8f9, 0xfde047, 0xffffff], 3, 9.5, 0.75);
+      if (STATE.crystalsCollected >= STATE.crystalsRequired) {
+        if (portal && portal.locked) {
+          portal.locked = false;
+          if (portal.sealGroup) portal.sealGroup.visible = false;
+        }
+        showTip('💎 เก็บ Crystal ครบ 3/3 ชิ้นแล้ว! ประตูมิติสู่ลานบอสเปิดออกแล้ว!', 4.2);
+      } else {
+        showTip('💎 เก็บ Crystal ชิ้นที่ ' + STATE.crystalsCollected + '/3 แล้ว! (เหลืออีก ' + (STATE.crystalsRequired - STATE.crystalsCollected) + ' ชิ้น)', 3.0);
+      }
+      updateHUD();
+    }
+  }
+
   // Portal check -> Every Adventure Stage warps to its Themed 3D Boss!
   if (portal && !isSpace) {
     portal.rings.forEach((r, idx) => {
       r.rotation.z += dt * (2.0 + idx * 0.45) * (idx % 2 === 0 ? 1 : -1);
       r.rotation.x = Math.sin(STATE.time * 2 + idx) * 0.35;
     });
+    if (portal.sealGroup && portal.locked) {
+      portal.sealGroup.rotation.z = Math.sin(STATE.time * 3.5) * 0.12;
+    }
     const dx = player.x - portal.x, dy = (player.y + 0.7) - portal.y;
     if (dx * dx + dy * dy < 2.2 * 2.2) {
+      if (portal.locked && STATE.crystalsCollected < STATE.crystalsRequired) {
+        if (STATE.portalLockTipCd <= 0) {
+          const missing = crystals.find(c => !c.taken);
+          const dirHint = missing ? (missing.x < player.x ? ' ← ย้อนกลับไปเก็บทางซ้าย' : '') : '';
+          showTip('🔒 ประตูบอสยังล็อกอยู่! เก็บ Crystal ให้ครบ 3/3 ก่อน (ตอนนี้ ' + STATE.crystalsCollected + '/3)' + dirHint, 3.2);
+          AudioFX.hurt();
+          STATE.portalLockTipCd = 1.6;
+        }
+        player.vx = -6.5;
+        return;
+      }
       const stageMeta = {
         PLAY_STAGE1: { next: 'STAGE1', boss: 'BOSS_MUSHROOM', wNum: 1, name: 'ทุ่งเห็ด', icon: '🍄', bossTxt: '👑 ทะลุมิติสู่บอสโลกทุ่งเห็ด 3D! 👑' },
         PLAY_STAGE2: { next: 'STAGE2', boss: 'BOSS_WATER', wNum: 2, name: 'โลกแห่งน้ำ', icon: '🌊', bossTxt: '🌊 ทะลุมิติสู่บอสโลกแห่งน้ำ 3D! 🌊' },

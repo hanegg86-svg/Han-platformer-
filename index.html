@@ -215,6 +215,12 @@
   <main id="viewport" class="relative flex-1 w-full min-h-0 overflow-hidden">
     <div id="three-root" class="w-full h-full"></div>
 
+    <!-- Stage X-3 Crystal Puzzle Counter -->
+    <div id="hud-crystals" class="hidden absolute top-2 left-2 z-15 flex items-center gap-1.5 bg-slate-950/85 border border-fuchsia-400/60 rounded-full px-3 py-1 shadow-lg backdrop-blur-xs pointer-events-none">
+      <span class="text-xs sm:text-sm">💎</span>
+      <span id="hud-crystals-text" class="text-xs sm:text-sm font-extrabold text-fuchsia-200">Crystal 0/3</span>
+    </div>
+
     <!-- Compact Mobile Burst Meter -->
     <div class="sm:hidden absolute bottom-2 left-2 z-15 flex items-center gap-1.5 bg-slate-950/75 border border-amber-400/35 rounded-full px-2.5 py-1 pointer-events-none">
       <span class="text-[10px] font-extrabold text-amber-300">★ BURST</span>

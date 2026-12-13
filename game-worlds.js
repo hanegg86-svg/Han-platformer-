@@ -8,6 +8,9 @@ const STATE = {
   nextStage: 'BOSS_MUSHROOM',
   bossTheme: 'MUSHROOM',
   subStage: 1,
+  crystalsCollected: 0,
+  crystalsRequired: 0,
+  portalLockTipCd: 0,
   spaceMeteorTimer: 1.2,
   checkpoint: { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 },
   bossClearTimer: 0,
@@ -77,6 +80,7 @@ let teslaCoils = [];
 let snowRollers = [];
 let diagonalMeteors = [];
 let meteorBlasts = [];
+let crystals = [];
 let lightningStrikes = [];
 let electricWaves = [];
 let boss = null;
@@ -87,7 +91,7 @@ function clearWorld() {
   portal = null; checkpoint = null; projectiles = []; particles = []; shockwaves = [];
   meteors = []; lavaRocks = []; icicles = []; snowFlakes = []; lightningStrikes = []; electricWaves = [];
   bounceMushrooms = []; poisonMushrooms = []; leapingFish = []; fireUpdrafts = []; teslaCoils = []; snowRollers = [];
-  diagonalMeteors = []; meteorBlasts = [];
+  diagonalMeteors = []; meteorBlasts = []; crystals = [];
   boss = null;
   lightningFlashEl.classList.add('hidden');
 }
@@ -814,6 +818,51 @@ function extendStageSection(theme) {
   }
   // Move portal to extended end of stage!
   portal = createPortal3D(cfg.portalX, 2.2);
+
+  // Stage X-3 Boss-Key Puzzle: Collect 3 Crystal Shards to unseal the Boss Portal!
+  STATE.crystalsCollected = 0;
+  STATE.crystalsRequired = (sub === 3) ? 3 : 0;
+  if (sub === 3) {
+    portal.locked = true;
+    // Add glowing lock-seal X-bars in front of portal until 3/3 crystals are collected
+    const sealGroup = new THREE.Group();
+    const barMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.85, roughness: 0.2 });
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.28), barMat); b1.rotation.z = Math.PI / 4;
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 0.28), barMat); b2.rotation.z = -Math.PI / 4;
+    sealGroup.add(b1, b2);
+    sealGroup.position.set(cfg.portalX, 2.2, 0.55);
+    worldGroup.add(sealGroup);
+    portal.sealGroup = sealGroup;
+
+    // Place 3 glowing Crystal Shards on elevated puzzle spots across the stage
+    const crystalSpots = [
+      [33.5, 8.2],
+      [78.5, 8.0],
+      [142.5, 8.0]
+    ];
+    crystalSpots.forEach(([cx, cy], idx) => {
+      // Ensure a reachable floating puzzle platform beneath each crystal
+      addPlatform3D(cx - 2.0, cy - 1.5, 4.0, 0.65, cfg.plat);
+      const cg = new THREE.Group();
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.66, 0),
+        new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xd946ef, emissiveIntensity: 0.9, roughness: 0.1, metalness: 0.3 })
+      );
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.88, 0.06, 8, 24),
+        new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.85 })
+      );
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.45, 7.5, 10, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xe879f9, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+      );
+      beam.position.y = 3.2;
+      cg.add(gem, halo, beam);
+      cg.position.set(cx, cy, 0);
+      worldGroup.add(cg);
+      crystals.push({ id: idx + 1, x: cx, y: cy, taken: false, gem, halo, mesh: cg });
+    });
+  }
 }
 
 function setupStage1(showBanner = true, subStage = 1) {
@@ -1281,6 +1330,7 @@ function setupBossStage(theme = 'MUSHROOM') {
   STATE.mode = 'PLAY_BOSS';
   STATE.bossTheme = theme;
   STATE.bossClearTimer = 0;
+  STATE.crystalsRequired = 0; STATE.crystalsCollected = 0;
   STATE.checkpoint = { active: true, mode: 'PLAY_BOSS', bossTheme: theme, x: -7.5, y: 2.0 };
   STATE.lightningFlash = 0;
 
