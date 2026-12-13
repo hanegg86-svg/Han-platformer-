@@ -155,6 +155,7 @@
     .float-title-anim {
       animation: floatTitleUp 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
+      #three-root canvas { filter: saturate(1.24) contrast(1.06); }
   </style>
 </head>
 <body class="flex flex-col h-screen w-screen bg-[#0b0d21] text-white overflow-hidden">
@@ -254,13 +255,13 @@
     <div id="overlay-title" class="absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
       <div class="w-full max-w-md rounded-3xl bg-gradient-to-b from-slate-900/95 to-indigo-950/95 border-2 border-amber-400/55 p-6 text-center shadow-2xl">
         <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-400/15 border border-sky-300/45 text-sky-300 text-xs font-bold mb-3">
-          🧊 2.5D FULL 4-WORLD PROTOTYPE
+          🧊 2.5D FULL 5-WORLD EDITION
         </div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-300 via-orange-400 to-yellow-200 bg-clip-text text-transparent mb-2">
           Fire &amp; Star adventure space
         </h1>
         <p class="text-slate-200 text-sm leading-relaxed mb-4">
-          ผจญภัย 2.5D ครบทั้ง 4 โลก (ทุ่งเห็ด • โลกน้ำพุ • โลกหินลาวา • โลกสายฟ้า) ผ่านประตูมิติปะทะบอส 3D ประจำทุกธีม!
+          ผจญภัย 2.5D ครบทั้ง 5 โลก (ทุ่งเห็ด • โลกน้ำพุ • โลกหินลาวา • โลกสายฟ้า • โลกน้ำแข็ง) ปะทะบอส 3D ประจำทุกธีม!
         </p>
 
         <div class="grid grid-cols-2 gap-2 text-left text-xs bg-slate-950/65 rounded-2xl p-3 border border-white/10 mb-4">
@@ -276,18 +277,21 @@
         <button id="btn-start" type="button" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-400 text-slate-950 font-extrabold text-base sm:text-lg shadow-lg shadow-orange-500/30 cursor-pointer mb-2.5">
           🔥 เริ่มผจญภัย 2.5D!
         </button>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
           <button id="btn-start-stage2" type="button" class="game-btn py-2 px-1 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-300/40 text-cyan-200 text-[11px] font-bold cursor-pointer">
-            🌊 ด่าน 2: โลกน้ำ
+            🌊 ด่าน 2: น้ำ
           </button>
           <button id="btn-start-stage3" type="button" class="game-btn py-2 px-1 rounded-xl bg-red-500/20 hover:bg-red-500/35 border border-orange-400/45 text-orange-200 text-[11px] font-bold cursor-pointer">
-            🌋 ด่าน 3: โลกไฟ
+            🌋 ด่าน 3: ไฟ
           </button>
           <button id="btn-start-stage4" type="button" class="game-btn py-2 px-1 rounded-xl bg-yellow-400/20 hover:bg-yellow-400/35 border border-yellow-300/50 text-yellow-200 text-[11px] font-bold cursor-pointer">
             ⚡ ด่าน 4: สายฟ้า
           </button>
-          <button id="btn-start-boss" type="button" class="game-btn py-2 px-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 border border-purple-300/40 text-purple-200 text-[11px] font-bold cursor-pointer">
-            👑 ลองบอสใหญ่
+          <button id="btn-start-stage5" type="button" class="game-btn py-2 px-1 rounded-xl bg-sky-400/20 hover:bg-sky-400/35 border border-sky-200/60 text-sky-100 text-[11px] font-bold cursor-pointer">
+            ❄️ ด่าน 5: น้ำแข็ง
+          </button>
+          <button id="btn-start-boss" type="button" class="col-span-2 sm:col-span-1 game-btn py-2 px-1 rounded-xl bg-purple-500/20 hover:bg-purple-500/35 border border-purple-300/40 text-purple-200 text-[11px] font-bold cursor-pointer">
+            👑 บอสใหญ่
           </button>
         </div>
         <div class="grid grid-cols-2 gap-2 mt-2.5">
@@ -327,10 +331,14 @@
     <div id="overlay-gameover" class="hidden absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs">
       <div class="w-full max-w-sm rounded-3xl bg-slate-900/95 border-2 border-rose-500/60 p-6 text-center shadow-2xl">
         <div class="text-4xl mb-2">💥</div>
-        <h2 class="text-2xl font-extrabold text-rose-400 mb-1">น้องไฟหมดแรงแล้ว!</h2>
-        <p class="text-slate-300 text-sm mb-4">คะแนนที่เก็บได้: <span id="gameover-score" class="text-amber-300 font-bold">0</span> ★</p>
-        <button id="btn-retry" type="button" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-400 text-slate-950 font-extrabold text-base cursor-pointer">
-          ↻ ลองใหม่อีกครั้ง
+        <h2 class="text-2xl font-extrabold text-rose-400 mb-1">พลังหมดแล้ว!</h2>
+        <p class="text-slate-300 text-sm mb-1">คะแนนที่เก็บได้: <span id="gameover-score" class="text-amber-300 font-bold">0</span> ★</p>
+        <p id="gameover-cp-note" class="text-emerald-300 text-xs font-bold mb-4">🚩 พร้อมเกิดใหม่ที่จุดเซฟ (ไม่ต้องเริ่มด่าน 1 ใหม่)</p>
+        <button id="btn-retry" type="button" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 font-extrabold text-base cursor-pointer shadow-lg shadow-emerald-500/25 mb-2">
+          🚩 เกิดใหม่ที่จุดเซฟ
+        </button>
+        <button id="btn-retry-stage1" type="button" class="game-btn w-full py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700 border border-white/15 text-slate-300 text-xs font-bold cursor-pointer">
+          ↻ เริ่มใหม่ตั้งแต่ด่าน 1
         </button>
       </div>
     </div>
@@ -423,6 +431,11 @@
             label: '🎵 ดนตรี: โลกแห่งสายฟ้า 3D', bpm: 158, leadType: 'square', bassType: 'sawtooth',
             lead: [587.33, 0, 698.46, 880.0, 783.99, 698.46, 587.33, 523.25, 587.33, 880.0, 1046.5, 880.0, 783.99, 698.46, 659.25, 0],
             bass: [146.83, 293.66, 146.83, 293.66, 130.81, 261.63, 130.81, 261.63, 174.61, 349.23, 174.61, 349.23, 164.81, 329.63, 146.83, 0]
+          },
+          ICE: {
+            label: '🎵 ดนตรี: โลกแห่งน้ำแข็ง 3D', bpm: 132, leadType: 'triangle', bassType: 'sine',
+            lead: [783.99, 987.77, 1174.66, 987.77, 880.0, 783.99, 659.25, 0, 783.99, 1046.5, 1318.51, 1046.5, 987.77, 880.0, 783.99, 0],
+            bass: [196.0, 293.66, 196.0, 293.66, 174.61, 261.63, 164.81, 246.94, 130.81, 261.63, 146.83, 293.66, 196.0, 246.94, 196.0, 0]
           }
         },
         init() {
@@ -482,7 +495,9 @@
         hurt() { this.tone(260, 90, 0.24, 'sawtooth', 0.14); },
         portal() { for (let i = 0; i < 6; i++) this.tone(300 + i * 140, 520 + i * 180, 0.22, 'sine', 0.1, i * 0.09); },
         bossSlam() { this.noise(0.32, 0.22); this.tone(120, 42, 0.34, 'sawtooth', 0.15); },
-        explode() { this.tone(110, 0.24, 'sawtooth', 0.16, 36); setTimeout(() => this.tone(72, 0.22, 'triangle', 0.14, 28), 35); },
+        explode() { this.tone(140, 38, 0.24, 'sawtooth', 0.16, 0); this.tone(90, 28, 0.22, 'triangle', 0.14, 0.04); },
+        iceWarn() { this.tone(1320, 1760, 0.10, 'sine', 0.08, 0); },
+        iceShatter() { this.tone(1180, 460, 0.09, 'triangle', 0.10, 0); this.tone(1560, 740, 0.08, 'sine', 0.07, 0.03); },
         burst() { this.noise(0.3, 0.18); this.tone(400, 1400, 0.35, 'sawtooth', 0.11); },
         finale() {
           this.noise(0.9, 0.26);
@@ -692,7 +707,7 @@
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.16;
+      renderer.toneMappingExposure = 1.28;
       renderer.outputEncoding = THREE.sRGBEncoding;
       threeRoot.appendChild(renderer.domElement);
       const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
@@ -716,38 +731,78 @@
       const skyTextures = {
         MUSHROOM: makeCanvasTex(512, 512, (g, w, h) => {
           const grd = g.createLinearGradient(0, 0, 0, h);
-          grd.addColorStop(0.0, '#0284c7'); grd.addColorStop(0.48, '#38bdf8');
-          grd.addColorStop(0.84, '#bae6fd'); grd.addColorStop(1.0, '#fef3c7');
+          grd.addColorStop(0.0, '#0284c7');
+          grd.addColorStop(0.42, '#38bdf8');
+          grd.addColorStop(0.76, '#67e8f9');
+          grd.addColorStop(1.0, '#fef08a');
           g.fillStyle = grd; g.fillRect(0, 0, w, h);
-          const sun = g.createRadialGradient(w * 0.78, h * 0.22, 8, w * 0.78, h * 0.22, 140);
-          sun.addColorStop(0, 'rgba(255,251,210,0.95)'); sun.addColorStop(0.35, 'rgba(253,224,71,0.45)'); sun.addColorStop(1, 'rgba(253,224,71,0)');
+          // Vibrant Rainbow Arc
+          ['rgba(244,63,94,0.22)', 'rgba(251,146,60,0.22)', 'rgba(250,204,21,0.22)', 'rgba(52,211,153,0.22)', 'rgba(168,85,247,0.22)'].forEach((col, i) => {
+            g.strokeStyle = col; g.lineWidth = 14;
+            g.beginPath(); g.arc(w * 0.5, h * 0.92, 230 - i * 14, Math.PI, 0); g.stroke();
+          });
+          const sun = g.createRadialGradient(w * 0.78, h * 0.22, 10, w * 0.78, h * 0.22, 130);
+          sun.addColorStop(0, 'rgba(255,253,200,0.98)'); sun.addColorStop(0.5, 'rgba(253,224,71,0.45)'); sun.addColorStop(1, 'rgba(253,224,71,0)');
           g.fillStyle = sun; g.fillRect(0, 0, w, h);
         }),
         WATER: makeCanvasTex(512, 512, (g, w, h) => {
           const grd = g.createLinearGradient(0, 0, 0, h);
-          grd.addColorStop(0.0, '#0369a1'); grd.addColorStop(0.5, '#06b6d4'); grd.addColorStop(1.0, '#0f766e');
+          grd.addColorStop(0.0, '#0284c7');
+          grd.addColorStop(0.38, '#06b6d4');
+          grd.addColorStop(0.72, '#2dd4bf');
+          grd.addColorStop(1.0, '#a5f3fc');
           g.fillStyle = grd; g.fillRect(0, 0, w, h);
-          for (let i = 0; i < 5; i++) {
-            const rx = i * 115 + 30;
-            const ray = g.createLinearGradient(rx, 0, rx + 70, h);
-            ray.addColorStop(0, 'rgba(224,242,254,0.28)'); ray.addColorStop(1, 'rgba(224,242,254,0)');
-            g.fillStyle = ray;
-            g.beginPath(); g.moveTo(rx, 0); g.lineTo(rx + 55, 0); g.lineTo(rx + 135, h); g.lineTo(rx + 45, h); g.closePath(); g.fill();
+          const rays = g.createRadialGradient(w * 0.5, 0, 20, w * 0.5, 0, 420);
+          rays.addColorStop(0, 'rgba(240,253,250,0.65)'); rays.addColorStop(0.5, 'rgba(56,189,248,0.25)'); rays.addColorStop(1, 'rgba(6,182,212,0)');
+          g.fillStyle = rays; g.fillRect(0, 0, w, h);
+          g.fillStyle = 'rgba(255,255,255,0.45)';
+          for (let i = 0; i < 28; i++) {
+            g.beginPath(); g.arc((i * 73) % w, (i * 59) % h, 3 + (i % 5) * 2.5, 0, Math.PI * 2); g.fill();
           }
         }),
         FIRE: makeCanvasTex(512, 512, (g, w, h) => {
           const grd = g.createLinearGradient(0, 0, 0, h);
-          grd.addColorStop(0.0, '#230614'); grd.addColorStop(0.45, '#7c1d18');
-          grd.addColorStop(0.84, '#c2410c'); grd.addColorStop(1.0, '#f97316');
+          grd.addColorStop(0.0, '#3b0764');
+          grd.addColorStop(0.32, '#be123c');
+          grd.addColorStop(0.68, '#f97316');
+          grd.addColorStop(1.0, '#facc15');
           g.fillStyle = grd; g.fillRect(0, 0, w, h);
+          const glow = g.createRadialGradient(w * 0.5, h * 0.85, 20, w * 0.5, h * 0.85, 320);
+          glow.addColorStop(0, 'rgba(254,240,138,0.85)'); glow.addColorStop(1, 'rgba(249,115,22,0)');
+          g.fillStyle = glow; g.fillRect(0, 0, w, h);
         }),
         THUNDER: makeCanvasTex(512, 512, (g, w, h) => {
           const grd = g.createLinearGradient(0, 0, 0, h);
-          grd.addColorStop(0.0, '#050618'); grd.addColorStop(0.55, '#1e1b4b'); grd.addColorStop(1.0, '#0f172a');
+          grd.addColorStop(0.0, '#0f0728');
+          grd.addColorStop(0.38, '#4c1d95');
+          grd.addColorStop(0.72, '#0284c7');
+          grd.addColorStop(1.0, '#38bdf8');
           g.fillStyle = grd; g.fillRect(0, 0, w, h);
-          const glow = g.createRadialGradient(w * 0.5, h * 0.25, 10, w * 0.5, h * 0.25, 220);
-          glow.addColorStop(0, 'rgba(56,189,248,0.28)'); glow.addColorStop(1, 'rgba(56,189,248,0)');
+          const glow = g.createRadialGradient(w * 0.5, h * 0.25, 10, w * 0.5, h * 0.25, 260);
+          glow.addColorStop(0, 'rgba(250,204,21,0.45)'); glow.addColorStop(0.5, 'rgba(232,121,249,0.28)'); glow.addColorStop(1, 'rgba(56,189,248,0)');
           g.fillStyle = glow; g.fillRect(0, 0, w, h);
+        }),
+        ICE: makeCanvasTex(512, 512, (g, w, h) => {
+          const grad = g.createLinearGradient(0, 0, 0, h);
+          grad.addColorStop(0, '#1e1b4b');
+          grad.addColorStop(0.36, '#0284c7');
+          grad.addColorStop(0.72, '#38bdf8');
+          grad.addColorStop(1, '#e0f2fe');
+          g.fillStyle = grad; g.fillRect(0, 0, w, h);
+          // Vivid Neon Aurora Ribbons (Emerald + Hot Pink + Cyan)
+          const aur1 = g.createLinearGradient(0, h * 0.08, w, h * 0.34);
+          aur1.addColorStop(0, 'rgba(52,211,153,0.0)');
+          aur1.addColorStop(0.28, 'rgba(52,211,153,0.52)');
+          aur1.addColorStop(0.55, 'rgba(244,114,182,0.48)');
+          aur1.addColorStop(0.82, 'rgba(34,211,238,0.46)');
+          aur1.addColorStop(1, 'rgba(56,189,248,0.0)');
+          g.fillStyle = aur1;
+          g.fillRect(0, h * 0.08, w, h * 0.28);
+          g.fillStyle = 'rgba(255,255,255,0.92)';
+          for (let i = 0; i < 85; i++) {
+            const r = (i % 3 === 0) ? 2.6 : 1.5;
+            g.beginPath(); g.arc((i * 71) % w, (i * 53) % (h * 0.85), r, 0, Math.PI * 2); g.fill();
+          }
         })
       };
 
@@ -817,6 +872,22 @@
         g.strokeStyle = '#38bdf8'; g.lineWidth = 4;
         g.strokeRect(4, 4, w - 8, h - 8);
         g.fillStyle = '#facc15'; g.fillRect(0, 0, w, 10);
+      });
+      const texIce = makeCanvasTex(256, 128, (g, w, h) => {
+        const grad = g.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#e0f2fe');
+        grad.addColorStop(0.35, '#7dd3fc');
+        grad.addColorStop(1, '#0284c7');
+        g.fillStyle = grad; g.fillRect(0, 0, w, h);
+        // Specular crystal streaks
+        g.fillStyle = 'rgba(255,255,255,0.45)';
+        for (let i = 0; i < 6; i++) {
+          g.beginPath();
+          g.moveTo(i * 48, 0); g.lineTo(i * 48 + 20, 0);
+          g.lineTo(i * 48 - 16, h); g.lineTo(i * 48 - 36, h);
+          g.closePath(); g.fill();
+        }
+        g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, 8);
       });
 
       scene.background = skyTextures.MUSHROOM;
@@ -1297,7 +1368,8 @@
           MUSHROOM: { body: 0xb91c1c, em: 0x450a0a, crys: 0xffffff, eye: 0xfde047, glow: 0xf87171 },
           WATER:    { body: 0x0369a1, em: 0x082f49, crys: 0x67e8f9, eye: 0xfef08a, glow: 0x38bdf8 },
           FIRE:     { body: 0x450a0a, em: 0x7c2d12, crys: 0xf97316, eye: 0xfde047, glow: 0xf97316 },
-          THUNDER:  { body: 0x1e1b4b, em: 0x312e81, crys: 0x38bdf8, eye: 0xf43f5e, glow: 0x38bdf8 }
+          THUNDER:  { body: 0x1e1b4b, em: 0x312e81, crys: 0x38bdf8, eye: 0xf43f5e, glow: 0x38bdf8 },
+          ICE:      { body: 0x0ea5e9, em: 0x0369a1, crys: 0xe0f2fe, eye: 0xfef08a, glow: 0x7dd3fc }
         };
         const p = pals[theme] || pals.THUNDER;
         const g = new THREE.Group();
@@ -1352,6 +1424,7 @@
         mode: 'TITLE', // TITLE | PLAY_STAGE1 | PLAY_STAGE2 | PLAY_STAGE3 | PLAY_STAGE4 | PORTAL_WARP | PLAY_BOSS | EXPLOSION_FINALE | GAMEOVER
         nextStage: 'BOSS_MUSHROOM',
         bossTheme: 'MUSHROOM',
+        checkpoint: { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 },
         bossClearTimer: 0,
         score: 0,
         starEnergy: 35,
@@ -1403,11 +1476,14 @@
       let coins = [];
       let enemies = [];
       let portal = null;
+      let checkpoint = null;
       let projectiles = [];
       let particles = [];
       let shockwaves = [];
       let meteors = [];
       let lavaRocks = [];
+      let icicles = [];
+      let snowFlakes = [];
       let lightningStrikes = [];
       let electricWaves = [];
       let boss = null;
@@ -1415,8 +1491,8 @@
       function clearWorld() {
         while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
         platforms = []; springs = []; geysers = []; coins = []; enemies = [];
-        portal = null; projectiles = []; particles = []; shockwaves = [];
-        meteors = []; lavaRocks = []; lightningStrikes = []; electricWaves = [];
+        portal = null; checkpoint = null; projectiles = []; particles = []; shockwaves = [];
+        meteors = []; lavaRocks = []; icicles = []; snowFlakes = []; lightningStrikes = []; electricWaves = [];
         boss = null;
         lightningFlashEl.classList.add('hidden');
       }
@@ -1495,6 +1571,15 @@
         } else if (kind === 'volt-platform') {
           const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), new THREE.MeshStandardMaterial({ map: texVolt, emissive: 0x0369a1, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.35 }));
           box.position.set(x + w / 2, y - h / 2, 0); box.castShadow = true; box.receiveShadow = true; g.add(box);
+        } else if (kind === 'ice-ground') {
+          const deep = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.5, depth), new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.35, metalness: 0.15 }));
+          deep.position.set(x + w / 2, y - h / 2 - 0.25, 0); deep.receiveShadow = true;
+          const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.56, depth + 0.1), new THREE.MeshStandardMaterial({ map: texIce, emissive: 0x38bdf8, emissiveIntensity: 0.18, roughness: 0.08, metalness: 0.25 }));
+          top.position.set(x + w / 2, y - 0.26, 0); top.receiveShadow = true;
+          g.add(deep, top);
+        } else if (kind === 'ice-platform') {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), new THREE.MeshStandardMaterial({ map: texIce, emissive: 0x7dd3fc, emissiveIntensity: 0.22, roughness: 0.08, metalness: 0.28 }));
+          box.position.set(x + w / 2, y - h / 2, 0); box.castShadow = true; box.receiveShadow = true; g.add(box);
         }
         worldGroup.add(g);
         platforms.push({ x, y, w, h, kind });
@@ -1572,6 +1657,99 @@
       }
 
       // --- 4 Extended Adventure World Builders ---
+      function createCheckpoint3D(x, y = 0) {
+        const g = new THREE.Group();
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.65, 0.85, 0.35, 14),
+          new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xdb2777, emissiveIntensity: 0.4, roughness: 0.25 })
+        );
+        base.position.y = 0.18;
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.13, 3.8, 10),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.2 })
+        );
+        pole.position.y = 2.0;
+        const flagMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, roughness: 0.25 });
+        const flag = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 0.12), flagMat);
+        flag.position.set(0.75, 3.25, 0);
+        const beaconMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.75, roughness: 0.2 });
+        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), beaconMat);
+        beacon.position.y = 4.25;
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.72, 0.06, 8, 24),
+          new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.75 })
+        );
+        ring.position.y = 2.2;
+        ring.rotation.x = Math.PI / 2;
+        g.add(base, pole, flag, beacon, ring);
+        g.position.set(x, y, 0);
+        worldGroup.add(g);
+        return { x, y, activated: false, mesh: g, flagMat, beaconMat, beacon, ring };
+      }
+
+      // Extends every Adventure Stage from x~116 to x~172 with vibrant extra islands, coins, enemies & midpoint checkpoint!
+      function extendStageSection(theme) {
+        const cfg = {
+          MUSHROOM: { ground: 'grass', plat: 'mushroom', enemyCol: 0xec4899, cpX: 84, portalX: 169.5 },
+          WATER:    { ground: 'coral-ground', plat: 'aqua-stone', enemyCol: 0x06b6d4, cpX: 85, portalX: 169.5 },
+          FIRE:     { ground: 'obsidian-ground', plat: 'magma-bridge', enemyCol: 0xf97316, cpX: 85, portalX: 169.5 },
+          THUNDER:  { ground: 'storm-ground', plat: 'volt-platform', enemyCol: 0xeab308, cpX: 85, portalX: 169.5 },
+          ICE:      { ground: 'ice-ground', plat: 'ice-platform', enemyCol: 0x38bdf8, cpX: 86, portalX: 169.5 }
+        }[theme] || { ground: 'grass', plat: 'mushroom', enemyCol: 0xec4899, cpX: 84, portalX: 169.5 };
+
+        STATE.worldMaxX = 172;
+        // Mid-stage glowing Checkpoint Beacon
+        checkpoint = createCheckpoint3D(cfg.cpX, 0);
+
+        // Extra extended adventure platforms (x = 119 .. 174)
+        addPlatform3D(119, 0, 17, 3.5, cfg.ground);
+        addPlatform3D(123, 3.5, 5.2, 0.7, cfg.plat);
+        addPlatform3D(131, 5.6, 4.8, 0.7, cfg.plat);
+        addPlatform3D(139, 0, 16, 3.5, cfg.ground);
+        addPlatform3D(144, 3.8, 5.4, 0.7, cfg.plat);
+        addPlatform3D(158, 0, 17, 3.5, cfg.ground);
+        addPlatform3D(161, 3.4, 4.8, 0.7, cfg.plat);
+
+        if (theme === 'WATER') {
+          addGeyser3D(136.2, 0, 1.8, 6.2, 'up', 19.5);
+          addGeyser3D(155.2, 0, 1.8, 6.4, 'up', 20.0);
+        } else {
+          [115.0, 135.0, 154.0].forEach(addSpring3D);
+        }
+
+        addCoins3D([
+          [124.5, 4.6], [126.5, 4.6], [132.5, 6.7], [134.5, 6.7],
+          [145.5, 4.9], [147.5, 4.9], [162.5, 4.5], [164.5, 4.5]
+        ]);
+        addEnemies3D([
+          [125, 120, 134, 3.6], [146, 140, 153, -3.9], [163, 159, 167, 3.8]
+        ], cfg.enemyCol);
+
+        // Colorful extended background scenery (x = 118 .. 178)
+        for (let i = 0; i < 6; i++) {
+          const bx = 120 + i * 10.5;
+          if (theme === 'MUSHROOM') {
+            worldGroup.add(createGiantMushroomBg(bx, -1.2, -6.5 - (i % 2) * 3, 1.05, [0xf43f5e, 0xa855f7, 0xfacc15, 0xec4899][i % 4]));
+          } else if (theme === 'ICE') {
+            const ic = new THREE.Mesh(
+              new THREE.ConeGeometry(2.5, 8.5 + (i % 2) * 3, 5),
+              new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x67e8f9 : 0xf472b6, emissive: 0x0284c7, emissiveIntensity: 0.32, roughness: 0.12, transparent: true, opacity: 0.88 })
+            );
+            ic.position.set(bx, 3.2, -11); worldGroup.add(ic);
+          } else {
+            const col = theme === 'WATER' ? 0x2dd4bf : (theme === 'FIRE' ? 0xf97316 : 0xc084fc);
+            const pil = new THREE.Mesh(
+              new THREE.ConeGeometry(1.9, 8.2, 6),
+              new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.35, roughness: 0.3 })
+            );
+            pil.position.set(bx, 3.0, -10.5 - (i % 2) * 3); worldGroup.add(pil);
+          }
+        }
+
+        // Move portal to extended end of stage!
+        portal = createPortal3D(cfg.portalX, 2.2);
+      }
+
       function setupStage1(showBanner = true) {
         clearWorld();
         STATE.mode = 'PLAY_STAGE1';
@@ -1637,7 +1815,8 @@
           cg.position.set(hx, 8.5 + (i % 3) * 1.8, -9 - (i % 2) * 5); worldGroup.add(cg);
         }
 
-        portal = createPortal3D(110.5, 2.2);
+        extendStageSection('MUSHROOM');
+        STATE.checkpoint = { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 };
         bossHud.classList.add('hidden');
         hudStage.textContent = 'ด่าน 1: ทุ่งเห็ดแฟนตาซี 3D';
         if (showBanner) {
@@ -1706,7 +1885,8 @@
           weed.position.set(hx + 2, 1.2, -5.2 - (i % 2) * 2.5); weed.rotation.z = Math.sin(i) * 0.22; worldGroup.add(weed);
         }
 
-        portal = createPortal3D(112.5, 2.2);
+        extendStageSection('WATER');
+        STATE.checkpoint = { active: false, mode: 'PLAY_STAGE2', bossTheme: null, x: 0, y: 2.0 };
         bossHud.classList.add('hidden');
         hudStage.textContent = 'ด่าน 2: โลกแห่งน้ำ 3D';
         AudioFX.playBGM('WATER', false);
@@ -1769,13 +1949,34 @@
           crater.position.set(vx, 7.6 + (i % 3) * 1.2, -13 - (i % 2) * 5); worldGroup.add(crater);
         }
 
-        portal = createPortal3D(111.5, 2.2);
+        extendStageSection('FIRE');
+        STATE.checkpoint = { active: false, mode: 'PLAY_STAGE3', bossTheme: null, x: 0, y: 2.0 };
         bossHud.classList.add('hidden');
         hudStage.textContent = 'ด่าน 3: โลกแห่งไฟ 3D';
         AudioFX.playBGM('FIRE', false);
         showStageIntro('2.5D WORLD 3 • ADVENTURE', 'ด่าน 3: โลกแห่งไฟ 3D', 'Volcanic Lava Peak', 'border-orange-400/75');
         showTip('ระวังหินลาวา 3D พุ่งตกลงมา! ดูลำแสงเตือนสีแดงแล้วหลบหรือยิงดาวทำลาย!', 5.0);
         updateHUD();
+      }
+
+      function spawnIcicle3D(x, warnDur = 0.72) {
+        const g = new THREE.Group();
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.44, 1.85, 6),
+          new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.45, roughness: 0.08, metalness: 0.25 })
+        );
+        cone.rotation.z = Math.PI; // point sharp tip downward!
+        cone.castShadow = true;
+        const warnRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.55, 0.07, 8, 18),
+          new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.9 })
+        );
+        warnRing.position.y = 0.2;
+        g.add(cone, warnRing);
+        g.position.set(x, 12.2, 0);
+        worldGroup.add(g);
+        AudioFX.iceWarn();
+        icicles.push({ x, y: 12.2, vy: 0, r: 0.56, warnTimer: warnDur, warnRing, mesh: g });
       }
 
       function setupStage4() {
@@ -1826,7 +2027,8 @@
           orb.position.set(sx, 7.4, -10 - (i % 3) * 3); worldGroup.add(orb);
         }
 
-        portal = createPortal3D(112.5, 2.2);
+        extendStageSection('THUNDER');
+        STATE.checkpoint = { active: false, mode: 'PLAY_STAGE4', bossTheme: null, x: 0, y: 2.0 };
         bossHud.classList.add('hidden');
         hudStage.textContent = 'ด่าน 4: โลกแห่งสายฟ้า 3D';
         AudioFX.playBGM('THUNDER', false);
@@ -1835,24 +2037,96 @@
         updateHUD();
       }
 
-      // --- 4 Themed 3D Boss Arenas ---
+      function setupStage5() {
+        clearWorld();
+        STATE.mode = 'PLAY_STAGE5';
+        STATE.worldMaxX = 114;
+        STATE.icicleTimer = 1.0;
+        scene.background = skyTextures.ICE;
+        scene.fog = new THREE.FogExp2(0x7dd3fc, 0.009);
+        hemiLight.color.setHex(0xe0f2fe); hemiLight.groundColor.setHex(0x0c4a6e);
+
+        player.x = 0; player.y = 2.0; player.vx = 0; player.vy = 0;
+        player.facing = 1; player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
+        heroMesh.visible = true;
+
+        addPlatform3D(-4, 0, 19, 3.5, 'ice-ground');
+        addPlatform3D(8, 3.2, 5.2, 0.7, 'ice-platform');
+        addPlatform3D(18, 0, 17, 3.5, 'ice-ground');
+        addPlatform3D(22, 3.7, 5.2, 0.7, 'ice-platform');
+        addPlatform3D(30, 5.6, 5.0, 0.7, 'ice-platform');
+        addPlatform3D(38, 0, 18, 3.5, 'ice-ground');
+        addPlatform3D(43, 3.5, 5.2, 0.7, 'ice-platform');
+        addPlatform3D(59, 0, 18, 3.5, 'ice-ground');
+        addPlatform3D(63, 3.8, 5.2, 0.7, 'ice-platform');
+        addPlatform3D(71, 5.5, 5.0, 0.7, 'ice-platform');
+        addPlatform3D(80, 0, 17, 3.5, 'ice-ground');
+        addPlatform3D(85, 3.6, 5.4, 0.7, 'ice-platform');
+        addPlatform3D(100, 0, 19, 3.5, 'ice-ground');
+        addPlatform3D(104, 3.6, 4.8, 0.7, 'ice-platform');
+
+        [33.0, 53.5, 74.5, 95.0].forEach(addSpring3D);
+        addCoins3D([
+          [9.5, 4.3], [11.5, 4.3], [23.5, 4.8], [25.5, 4.8], [31.5, 6.7], [33.5, 6.7],
+          [44.5, 4.6], [46.5, 4.6], [64.5, 4.9], [66.5, 4.9], [72.5, 6.6], [74.5, 6.6],
+          [86.5, 4.7], [88.5, 4.7], [105.5, 4.7], [107.2, 4.7]
+        ]);
+        addEnemies3D([
+          [24, 19, 33, 3.4], [45, 39, 54, -3.5], [65, 60, 75, 3.7], [86, 81, 95, -3.8], [105, 101, 111, 3.7]
+        ], 0x38bdf8);
+
+        // Background 3D Glaciers & Floating Ice Crystals
+        for (let i = 0; i < 16; i++) {
+          const gx = -8 + i * 9.5;
+          const hG = 7 + (i % 3) * 3.5;
+          const glacier = new THREE.Mesh(
+            new THREE.ConeGeometry(2.4 + (i % 2) * 1.1, hG, 5),
+            new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x0284c7, emissiveIntensity: 0.22, roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0.88 })
+          );
+          glacier.position.set(gx, hG * 0.35 - 1, -11 - (i % 3) * 3.5);
+          worldGroup.add(glacier);
+        }
+        // Ambient Falling 3D Snowflakes
+        for (let s = 0; s < 38; s++) {
+          const sf = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+          const sx = -10 + Math.random() * 130;
+          const sy = 1 + Math.random() * 14;
+          const sz = -6 + Math.random() * 10;
+          sf.position.set(sx, sy, sz);
+          worldGroup.add(sf);
+          snowFlakes.push({ mesh: sf, x: sx, y: sy, z: sz, spd: 1.4 + Math.random() * 1.6, drift: Math.random() * 6.28 });
+        }
+
+        extendStageSection('ICE');
+        STATE.checkpoint = { active: false, mode: 'PLAY_STAGE5', bossTheme: null, x: 0, y: 2.0 };
+        bossHud.classList.add('hidden');
+        hudStage.textContent = 'ด่าน 5: โลกแห่งน้ำแข็ง 3D';
+        AudioFX.playBGM('ICE', false);
+        showStageIntro('2.5D WORLD 5 • ADVENTURE', 'ด่าน 5: โลกแห่งน้ำแข็ง 3D', 'Frozen Crystal Glacier', 'border-sky-200/85');
+        showTip('ระวังพื้นน้ำแข็งลื่น! คุมจังหวะเบรกให้ดี และหลบหรือยิงทำลายน้ำแข็งที่หล่นลงมา!', 5.2);
+        updateHUD();
+      }
+
+      // --- 5 Themed 3D Boss Arenas ---
       function setupBossStage(theme = 'MUSHROOM') {
         clearWorld();
         STATE.mode = 'PLAY_BOSS';
         STATE.bossTheme = theme;
         STATE.bossClearTimer = 0;
+        STATE.checkpoint = { active: true, mode: 'PLAY_BOSS', bossTheme: theme, x: -7.5, y: 2.0 };
         STATE.lightningFlash = 0;
 
         const cfgMap = {
           MUSHROOM: { ground: 'grass', plat: 'mushroom', hp: 16, worldNum: 1, border: 'border-rose-400/80', title: '👑 MUSHROOM KING BOSS 3D', hud: 'บอสโลก 1: ราชาเห็ดแฟนตาซี', tip: 'บอสทุ่งเห็ด 3D! หลบสปอร์เห็ดและคลื่นกระแทก แล้วพุ่งไฟโต้กลับ!' },
           WATER:    { ground: 'coral-ground', plat: 'aqua-stone', hp: 20, worldNum: 2, border: 'border-cyan-300/80', title: '🌊 TIDAL LEVIATHAN BOSS 3D', hud: 'บอสโลก 2: เจ้าสมุทรน้ำพุ', tip: 'บอสโลกน้ำ 3D! ขี่น้ำพุสองข้างหลบคลื่นยักษ์แล้วยิงดาวกลางอากาศ!' },
           FIRE:     { ground: 'obsidian-ground', plat: 'magma-bridge', hp: 22, worldNum: 3, border: 'border-orange-400/80', title: '🌋 MAGMA TITAN BOSS 3D', hud: 'บอสโลก 3: ยักษ์ภูเขาไฟ', tip: 'บอสโลกไฟ 3D! หลบฝนหินลาวา (⚠) และคลื่นเพลิง แล้วซัดท่าไม้ตาย!' },
-          THUNDER:  { ground: 'storm-ground', plat: 'volt-platform', hp: 26, worldNum: 4, border: 'border-yellow-300/85', title: '⚡ THUNDER EMPEROR BOSS 3D', hud: 'บอสใหญ่โลก 4: จักรพรรดิสายฟ้า', tip: 'บอสใหญ่สายฟ้า 3D! กระโดดหลบคลื่นไฟฟ้าหลังฟ้าผ่าแล้วปิดฉากเกม!' }
+          THUNDER:  { ground: 'storm-ground', plat: 'volt-platform', hp: 26, worldNum: 4, border: 'border-yellow-300/85', title: '⚡ THUNDER EMPEROR BOSS 3D', hud: 'บอสโลก 4: จักรพรรดิสายฟ้า', tip: 'บอสโลกสายฟ้า 3D! กระโดดหลบคลื่นไฟฟ้าหลังฟ้าผ่าแล้วไปต่อสู่โลกน้ำแข็ง!' },
+          ICE:      { ground: 'ice-ground', plat: 'ice-platform', hp: 28, worldNum: 5, border: 'border-sky-200/90', title: '❄️ FROST EMPEROR BOSS 3D', hud: 'บอสใหญ่โลก 5: จักรพรรดิน้ำแข็ง', tip: 'บอสใหญ่โลกน้ำแข็ง 3D! คุมตัวบนพื้นลื่น หลบแท่งน้ำแข็งยักษ์แล้วปิดฉากเกม!' }
         };
         const cfg = cfgMap[theme] || cfgMap.MUSHROOM;
 
         scene.background = skyTextures[theme] || skyTextures.THUNDER;
-        scene.fog = new THREE.FogExp2(theme === 'MUSHROOM' ? 0x93c5fd : (theme === 'WATER' ? 0x0891b2 : (theme === 'FIRE' ? 0x7c1d18 : 0x1e1b4b)), 0.011);
+        scene.fog = new THREE.FogExp2(theme === 'MUSHROOM' ? 0x93c5fd : (theme === 'WATER' ? 0x0891b2 : (theme === 'FIRE' ? 0x7c1d18 : (theme === 'ICE' ? 0x7dd3fc : 0x1e1b4b))), 0.010);
 
         player.x = -7.5; player.y = 2.0; player.vx = 0; player.vy = 0;
         player.facing = 1; player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
@@ -1870,6 +2144,20 @@
         } else if (theme === 'WATER') {
           addGeyser3D(-12.2, 0, 1.7, 6.2, 'up', 19.5);
           addGeyser3D(10.5, 0, 1.7, 6.2, 'up', 19.5);
+        } else if (theme === 'ICE') {
+          for (let g = -12; g <= 12; g += 6) {
+            const ic = new THREE.Mesh(
+              new THREE.ConeGeometry(1.9, 8.5, 5),
+              new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x0284c7, emissiveIntensity: 0.25, roughness: 0.12, transparent: true, opacity: 0.85 })
+            );
+            ic.position.set(g, 3.0, -10); worldGroup.add(ic);
+          }
+          for (let s = 0; s < 26; s++) {
+            const sf = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+            const sx = -14 + Math.random() * 28, sy = 1 + Math.random() * 13, sz = -5 + Math.random() * 8;
+            sf.position.set(sx, sy, sz); worldGroup.add(sf);
+            snowFlakes.push({ mesh: sf, x: sx, y: sy, z: sz, spd: 1.5 + Math.random() * 1.4, drift: Math.random() * 6.28 });
+          }
         } else if (theme === 'THUNDER') {
           const planet = new THREE.Mesh(new THREE.SphereGeometry(2.5, 20, 16), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0369a1, emissiveIntensity: 0.4 }));
           planet.position.set(-9, 8.5, -16);
@@ -1978,7 +2266,8 @@
         if (startAt === 'STAGE2') setupStage2();
         else if (startAt === 'STAGE3') setupStage3();
         else if (startAt === 'STAGE4') setupStage4();
-        else if (startAt === 'BOSS') setupBossStage('THUNDER');
+        else if (startAt === 'STAGE5') setupStage5();
+        else if (startAt === 'BOSS') setupBossStage('ICE');
         else setupStage1(true);
       }
 
@@ -1987,8 +2276,56 @@
         AudioFX.stopBGM();
         keys.left = false; keys.right = false;
         gameoverScore.textContent = STATE.score;
+        const cpNote = document.getElementById('gameover-cp-note');
+        const btnRetryEl = document.getElementById('btn-retry');
+        if (STATE.checkpoint && STATE.checkpoint.mode === 'PLAY_BOSS') {
+          if (cpNote) cpNote.textContent = '👑 พร้อมสู้บอสประจำด่านใหม่อีกครั้งทันที!';
+          if (btnRetryEl) btnRetryEl.textContent = '👑 สู้บอสใหม่อีกครั้ง';
+        } else if (STATE.checkpoint && STATE.checkpoint.active) {
+          if (cpNote) cpNote.textContent = '🚩 พร้อมเกิดใหม่ที่จุดเซฟกลางด่าน (ไม่ต้องเริ่มใหม่!)';
+          if (btnRetryEl) btnRetryEl.textContent = '🚩 เกิดใหม่ที่จุดเซฟกลางด่าน';
+        } else {
+          if (cpNote) cpNote.textContent = '⚡ พร้อมเริ่มใหม่ที่จุดเริ่มต้นของด่านนี้ทันที';
+          if (btnRetryEl) btnRetryEl.textContent = '↻ เกิดใหม่ที่ต้นด่านนี้';
+        }
         overlayGameOver.classList.remove('hidden');
         bossHud.classList.add('hidden');
+      }
+
+      function respawnFromCheckpoint() {
+        AudioFX.init();
+        const cp = STATE.checkpoint || { active: false, mode: 'PLAY_STAGE1', bossTheme: null, x: 0, y: 2.0 };
+        overlayGameOver.classList.add('hidden');
+        overlayTitle.classList.add('hidden');
+        overlayVictory.classList.add('hidden');
+        player.hp = player.maxHp;
+        player.invulnTimer = 2.0;
+        player.vx = 0; player.vy = 0;
+        player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
+        STATE.starEnergy = Math.max(STATE.starEnergy, 35);
+
+        if (cp.mode === 'PLAY_BOSS' && cp.bossTheme) {
+          setupBossStage(cp.bossTheme);
+          return;
+        }
+        // Respawn directly at mid-stage checkpoint (or start of current stage) without restarting from Stage 1!
+        STATE.mode = cp.mode || 'PLAY_STAGE1';
+        player.x = cp.active ? cp.x : 0;
+        player.y = cp.active ? cp.y : 2.0;
+        heroMesh.visible = true;
+        // Clear active hazards near player
+        [lavaRocks, icicles, shockwaves, electricWaves].forEach(arr => {
+          while (arr.length) {
+            const it = arr.pop();
+            if (it && it.mesh) worldGroup.remove(it.mesh);
+          }
+        });
+        const themeMap = { PLAY_STAGE1: 'MUSHROOM', PLAY_STAGE2: 'WATER', PLAY_STAGE3: 'FIRE', PLAY_STAGE4: 'THUNDER', PLAY_STAGE5: 'ICE' };
+        AudioFX.bgmKey = null;
+        AudioFX.playBGM(themeMap[STATE.mode] || 'MUSHROOM', false);
+        spawnParticles3D(player.x, player.y + 0.8, 22, [0x34d399, 0xfde047, 0x38bdf8, 0xffffff], 2.5, 8, 0.6);
+        showTip(cp.active ? '🚩 เกิดใหม่ที่จุดเซฟกลางด่านแล้ว ลุยต่อเลย!' : '✨ เกิดใหม่ที่ต้นด่านนี้แล้ว ลุยเลย!', 2.5);
+        updateHUD();
       }
 
       function triggerFinale() {
@@ -2011,7 +2348,7 @@
 
       // --- Agile Jump & Combat Actions ---
       function isPlayableMode() {
-        return ['PLAY_STAGE1', 'PLAY_STAGE2', 'PLAY_STAGE3', 'PLAY_STAGE4', 'PLAY_BOSS'].includes(STATE.mode);
+        return ['PLAY_STAGE1', 'PLAY_STAGE2', 'PLAY_STAGE3', 'PLAY_STAGE4', 'PLAY_STAGE5', 'PLAY_BOSS'].includes(STATE.mode);
       }
 
       function executeJump(isFirst) {
@@ -2130,6 +2467,16 @@
             addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
           }
         }
+        for (let k = icicles.length - 1; k >= 0; k--) {
+          const ic = icicles[k];
+          if (ic.warnTimer > 0) continue;
+          const dx = ic.x - bx, dy = ic.y - by;
+          if (dx * dx + dy * dy <= (radius + ic.r) * (radius + ic.r)) {
+            worldGroup.remove(ic.mesh); icicles.splice(k, 1);
+            AudioFX.iceShatter();
+            addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+          }
+        }
         if (boss && STATE.mode === 'PLAY_BOSS' && boss.state !== 'DEFEATED') {
           const dx = boss.x - bx, dy = (boss.y + boss.h * 0.5) - by;
           if (dx * dx + dy * dy <= (radius + 1.8) * (radius + 1.8)) {
@@ -2225,7 +2572,7 @@
         spawnParticles3D(hx, hy, 16, [0xfde047, 0xe879f9, 0xf97316, 0xffffff], 3, 9, 0.55);
         updateHUD();
         if (boss.hp <= 0) {
-          if (boss.theme === 'THUNDER') {
+          if (boss.theme === 'ICE') {
             triggerFinale();
           } else {
             boss.state = 'DEFEATED';
@@ -2327,7 +2674,9 @@
             else if (STATE.nextStage === 'STAGE3') setupStage3();
             else if (STATE.nextStage === 'BOSS_FIRE') setupBossStage('FIRE');
             else if (STATE.nextStage === 'STAGE4') setupStage4();
-            else setupBossStage('THUNDER');
+            else if (STATE.nextStage === 'BOSS_THUNDER') setupBossStage('THUNDER');
+            else if (STATE.nextStage === 'STAGE5') setupStage5();
+            else setupBossStage('ICE');
           }
           return;
         }
@@ -2371,6 +2720,7 @@
         const isWater = STATE.mode === 'PLAY_STAGE2' || (isSpace && STATE.bossTheme === 'WATER');
         const isFire = STATE.mode === 'PLAY_STAGE3' || (isSpace && STATE.bossTheme === 'FIRE');
         const isThunder = STATE.mode === 'PLAY_STAGE4' || (isSpace && STATE.bossTheme === 'THUNDER');
+        const isIce = STATE.mode === 'PLAY_STAGE5' || (isSpace && STATE.bossTheme === 'ICE');
 
         const curChar = getCurrentChar();
         const gravity = (isSpace ? 27.5 : (isWater ? 32.0 : 37.0)) * (curChar.gravMult || 1.0);
@@ -2381,12 +2731,17 @@
           spawnParticles3D(player.x, player.y + 0.6, 2, [0xf97316, 0xfde047], 1, 3, 0.28);
         } else {
           const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-          const accel = player.onGround ? 22 : 16;
+          const accel = (isIce && player.onGround) ? 5.0 : (player.onGround ? 22 : 16);
           if (dir !== 0) {
             player.facing = dir;
+            // Slippery ice skid sparks when reversing direction fast
+            if (isIce && player.onGround && Math.sign(player.vx) !== 0 && Math.sign(player.vx) !== dir && Math.abs(player.vx) > 3.2 && Math.random() < 0.45) {
+              spawnParticles3D(player.x, player.y + 0.1, 2, [0xe0f2fe, 0x7dd3fc, 0xffffff], 1, 3.2, 0.25);
+            }
             player.vx += (dir * moveSpeed - player.vx) * Math.min(1, dt * accel);
           } else {
-            player.vx *= Math.pow(player.onGround ? 0.0002 : 0.004, dt);
+            const friction = (isIce && player.onGround) ? 0.18 : (player.onGround ? 0.0002 : 0.004);
+            player.vx *= Math.pow(friction, dt);
           }
           player.vy -= gravity * dt;
         }
@@ -2642,6 +2997,25 @@
               }
             }
           }
+          // Smash falling icicles!
+          if (!hit && isIce) {
+            for (let k = icicles.length - 1; k >= 0; k--) {
+              const ic = icicles[k];
+              if (ic.warnTimer > 0) continue;
+              if (Math.abs(pr.x - ic.x) < ic.r + pr.r + 0.3 && Math.abs(pr.y - ic.y) < ic.r + pr.r + 0.45) {
+                if (pr.kind === 'bomb') {
+                  detonateBomb3D(pr.x, pr.y, pr.splashRadius || 3.1, pr.dmg);
+                  hit = true;
+                  break;
+                }
+                worldGroup.remove(ic.mesh); icicles.splice(k, 1);
+                addScoreAndCoins(50); STATE.starEnergy = Math.min(100, STATE.starEnergy + 8);
+                AudioFX.iceShatter(); spawnParticles3D(ic.x, ic.y, 12, [0xe0f2fe, 0x38bdf8, 0xffffff], 2, 7.5, 0.45);
+                updateHUD();
+                if (!pr.superStar && !pr.pierce) { hit = true; break; }
+              }
+            }
+          }
           // Smash falling lava rocks!
           if (!hit && isFire) {
             for (let k = lavaRocks.length - 1; k >= 0; k--) {
@@ -2697,6 +3071,27 @@
           }
         }
 
+        // Mid-Stage Checkpoint Beacon check & animation
+        if (checkpoint && !isSpace) {
+          checkpoint.beacon.rotation.y += dt * (checkpoint.activated ? 4.5 : 2.0);
+          checkpoint.ring.rotation.z += dt * (checkpoint.activated ? 3.5 : 1.4);
+          checkpoint.beacon.position.y = 4.25 + Math.sin(STATE.time * 4.5) * 0.16;
+          if (!checkpoint.activated && Math.abs(player.x - checkpoint.x) < 1.65 && Math.abs(player.y - checkpoint.y) < 3.5) {
+            checkpoint.activated = true;
+            checkpoint.flagMat.color.setHex(0x10b981);
+            checkpoint.flagMat.emissive.setHex(0x34d399);
+            checkpoint.beaconMat.color.setHex(0xfde047);
+            checkpoint.beaconMat.emissive.setHex(0xf59e0b);
+            checkpoint.ring.material.color.setHex(0xfde047);
+            STATE.checkpoint = { active: true, mode: STATE.mode, bossTheme: null, x: checkpoint.x, y: checkpoint.y + 1.8 };
+            player.hp = Math.min(player.maxHp, player.hp + 1);
+            AudioFX.portal();
+            spawnParticles3D(checkpoint.x, checkpoint.y + 2.6, 32, [0xfde047, 0x34d399, 0xf472b6, 0x38bdf8, 0xffffff], 3.5, 10, 0.85);
+            showTip('🚩 บันทึกจุดเซฟกลางด่านแล้ว! (+1 ♥) ตายแล้วเกิดใหม่ที่นี่ได้เลย', 3.6);
+            updateHUD();
+          }
+        }
+
         // Portal check -> Every Adventure Stage warps to its Themed 3D Boss!
         if (portal && !isSpace) {
           portal.rings.forEach((r, idx) => {
@@ -2708,10 +3103,61 @@
             if (STATE.mode === 'PLAY_STAGE1') { STATE.nextStage = 'BOSS_MUSHROOM'; warpText.textContent = '👑 ทะลุมิติสู่บอสโลกทุ่งเห็ด 3D! 👑'; }
             else if (STATE.mode === 'PLAY_STAGE2') { STATE.nextStage = 'BOSS_WATER'; warpText.textContent = '🌊 ทะลุมิติสู่บอสโลกแห่งน้ำ 3D! 🌊'; }
             else if (STATE.mode === 'PLAY_STAGE3') { STATE.nextStage = 'BOSS_FIRE'; warpText.textContent = '🌋 ทะลุมิติสู่บอสโลกแห่งไฟ 3D! 🌋'; }
-            else { STATE.nextStage = 'BOSS_THUNDER'; warpText.textContent = '⚡ ทะลุมิติสู่บอสใหญ่สายฟ้า 3D! ⚡'; }
+            else if (STATE.mode === 'PLAY_STAGE4') { STATE.nextStage = 'BOSS_THUNDER'; warpText.textContent = '⚡ ทะลุมิติสู่บอสโลกสายฟ้า 3D! ⚡'; }
+            else { STATE.nextStage = 'BOSS_ICE'; warpText.textContent = '❄️ ทะลุมิติสู่บอสใหญ่จักรพรรดิน้ำแข็ง 3D! ❄️'; }
             STATE.mode = 'PORTAL_WARP'; STATE.warpTimer = 0; addScoreAndCoins(300);
             AudioFX.portal(); warpOverlay.classList.remove('hidden'); updateHUD();
             return;
+          }
+        }
+
+        // Ice World: Ambient Snowflakes & Falling Icicles!
+        if (isIce) {
+          for (const sf of snowFlakes) {
+            sf.y -= sf.spd * dt;
+            sf.mesh.position.x = sf.x + Math.sin(STATE.time * 2.2 + sf.drift) * 0.6;
+            sf.mesh.position.y = sf.y;
+            sf.mesh.rotation.y += dt * 2.5;
+            if (sf.y < -1) sf.y = 14;
+          }
+          if (STATE.mode === 'PLAY_STAGE5') {
+            STATE.icicleTimer = (STATE.icicleTimer || 1.0) - dt;
+            if (STATE.icicleTimer <= 0) {
+              STATE.icicleTimer = 1.05 + Math.random() * 0.55;
+              const ix = Math.max(2, Math.min(STATE.worldMaxX - 3, player.x + 2.0 + (Math.random() - 0.35) * 11.0));
+              spawnIcicle3D(ix, 0.72);
+            }
+          }
+        }
+        for (let i = icicles.length - 1; i >= 0; i--) {
+          const ic = icicles[i];
+          if (ic.warnTimer > 0) {
+            ic.warnTimer -= dt;
+            ic.mesh.position.x = ic.x + Math.sin(STATE.time * 48) * 0.08;
+            ic.warnRing.scale.setScalar(1 + Math.sin(STATE.time * 22) * 0.25);
+            if (ic.warnTimer <= 0) {
+              ic.warnRing.visible = false;
+              ic.vy = -21.5;
+            }
+          } else {
+            ic.vy -= 14.0 * dt;
+            ic.y += ic.vy * dt;
+            ic.mesh.position.set(ic.x, ic.y, 0);
+            ic.mesh.rotation.y += dt * 5;
+            // Hit player
+            if (Math.abs(player.x - ic.x) < 0.75 && Math.abs((player.y + 0.7) - ic.y) < 1.05) {
+              damagePlayer(1);
+              AudioFX.iceShatter();
+              spawnParticles3D(ic.x, ic.y, 16, [0xe0f2fe, 0x38bdf8, 0xffffff], 2.5, 8, 0.5);
+              worldGroup.remove(ic.mesh); icicles.splice(i, 1);
+              continue;
+            }
+            // Shatter on ground
+            if (ic.y <= 0.6) {
+              AudioFX.iceShatter();
+              spawnParticles3D(ic.x, 0.4, 14, [0xe0f2fe, 0x7dd3fc, 0xffffff], 2, 7.2, 0.45);
+              worldGroup.remove(ic.mesh); icicles.splice(i, 1);
+            }
           }
         }
 
@@ -2722,7 +3168,8 @@
             if (STATE.bossClearTimer <= 0) {
               if (boss.theme === 'MUSHROOM') { STATE.nextStage = 'STAGE2'; warpText.textContent = '🌊 ทะลุมิติสู่โลกแห่งน้ำ 3D! 🌊'; }
               else if (boss.theme === 'WATER') { STATE.nextStage = 'STAGE3'; warpText.textContent = '🌋 ทะลุมิติสู่โลกแห่งไฟ 3D! 🌋'; }
-              else { STATE.nextStage = 'STAGE4'; warpText.textContent = '⚡ ทะลุมิติสู่โลกแห่งสายฟ้า 3D! ⚡'; }
+              else if (boss.theme === 'FIRE') { STATE.nextStage = 'STAGE4'; warpText.textContent = '⚡ ทะลุมิติสู่โลกแห่งสายฟ้า 3D! ⚡'; }
+              else { STATE.nextStage = 'STAGE5'; warpText.textContent = '❄️ ทะลุมิติสู่โลกแห่งน้ำแข็ง 3D! ❄️'; }
               STATE.mode = 'PORTAL_WARP'; STATE.warpTimer = 0;
               bossHud.classList.add('hidden'); warpOverlay.classList.remove('hidden');
             }
@@ -2777,6 +3224,10 @@
                   spawnLightning3D(Math.max(-9, Math.min(9, player.x)), 0.72);
                   spawnLightning3D(-8 + Math.random() * 16, 0.95);
                   AudioFX.bossSlam();
+                } else if (boss.theme === 'ICE') {
+                  spawnIcicle3D(Math.max(-9.5, Math.min(9.5, player.x)), 0.62);
+                  for (let m = 0; m < 3; m++) spawnIcicle3D(-9 + Math.random() * 18, 0.68 + m * 0.16);
+                  AudioFX.iceWarn();
                 }
               }
             }
@@ -2789,7 +3240,7 @@
               if (boss.theme === 'THUNDER') {
                 spawnElectricWaves3D(boss.x);
               } else {
-                const swCol = boss.theme === 'WATER' ? 0x38bdf8 : (boss.theme === 'FIRE' ? 0xf97316 : 0xef4444);
+                const swCol = boss.theme === 'ICE' ? 0x7dd3fc : (boss.theme === 'WATER' ? 0x38bdf8 : (boss.theme === 'FIRE' ? 0xf97316 : 0xef4444));
                 [-1, 1].forEach((dir) => {
                   const swM = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.75, 1.4), new THREE.MeshStandardMaterial({ color: swCol, emissive: swCol, emissiveIntensity: 0.85 }));
                   swM.position.set(boss.x + dir * 1.2, 0.38, 0); worldGroup.add(swM);
@@ -2915,8 +3366,10 @@
       document.getElementById('btn-start-stage2').addEventListener('click', () => startNewGame('STAGE2'));
       document.getElementById('btn-start-stage3').addEventListener('click', () => startNewGame('STAGE3'));
       document.getElementById('btn-start-stage4').addEventListener('click', () => startNewGame('STAGE4'));
+      document.getElementById('btn-start-stage5').addEventListener('click', () => startNewGame('STAGE5'));
       document.getElementById('btn-start-boss').addEventListener('click', () => startNewGame('BOSS'));
-      document.getElementById('btn-retry').addEventListener('click', () => startNewGame('STAGE1'));
+      document.getElementById('btn-retry').addEventListener('click', respawnFromCheckpoint);
+      document.getElementById('btn-retry-stage1').addEventListener('click', () => startNewGame('STAGE1'));
       document.getElementById('btn-play-again').addEventListener('click', () => startNewGame('STAGE1'));
       document.getElementById('btn-restart-top').addEventListener('click', () => startNewGame('STAGE1'));
 
@@ -2927,7 +3380,7 @@
         if (AudioFX.muted) AudioFX.stopBGM();
         else if (isPlayableMode()) {
           const isBoss = STATE.mode === 'PLAY_BOSS';
-          const curTheme = isBoss ? STATE.bossTheme : (STATE.mode === 'PLAY_STAGE2' ? 'WATER' : (STATE.mode === 'PLAY_STAGE3' ? 'FIRE' : (STATE.mode === 'PLAY_STAGE4' ? 'THUNDER' : 'MUSHROOM')));
+          const curTheme = isBoss ? STATE.bossTheme : (STATE.mode === 'PLAY_STAGE2' ? 'WATER' : (STATE.mode === 'PLAY_STAGE3' ? 'FIRE' : (STATE.mode === 'PLAY_STAGE4' ? 'THUNDER' : (STATE.mode === 'PLAY_STAGE5' ? 'ICE' : 'MUSHROOM'))));
           AudioFX.bgmKey = null;
           AudioFX.playBGM(curTheme, isBoss);
         }
