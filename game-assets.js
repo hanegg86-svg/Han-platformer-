@@ -35,6 +35,11 @@ const AudioFX = {
       label: '🎵 ดนตรี: โลกแห่งน้ำแข็ง 3D', bpm: 132, leadType: 'triangle', bassType: 'sine',
       lead: [783.99, 987.77, 1174.66, 987.77, 880.0, 783.99, 659.25, 0, 783.99, 1046.5, 1318.51, 1046.5, 987.77, 880.0, 783.99, 0],
       bass: [196.0, 293.66, 196.0, 293.66, 174.61, 261.63, 164.81, 246.94, 130.81, 261.63, 146.83, 293.66, 196.0, 246.94, 196.0, 0]
+    },
+    SPACE: {
+      label: '🎵 ดนตรี: โลกอวกาศ 3D', bpm: 142, leadType: 'sine', bassType: 'sawtooth',
+      lead: [523.25, 659.25, 783.99, 1046.5, 987.77, 783.99, 659.25, 587.33, 523.25, 783.99, 1174.66, 1046.5, 880.0, 783.99, 659.25, 0],
+      bass: [130.81, 130.81, 196.0, 130.81, 110.0, 110.0, 164.81, 110.0, 146.83, 146.83, 220.0, 146.83, 196.0, 164.81, 130.81, 0]
     }
   },
   init() {
@@ -403,6 +408,27 @@ const skyTextures = {
       const r = (i % 3 === 0) ? 2.6 : 1.5;
       g.beginPath(); g.arc((i * 71) % w, (i * 53) % (h * 0.85), r, 0, Math.PI * 2); g.fill();
     }
+  }),
+  SPACE: makeCanvasTex(512, 512, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, '#020617');
+    grad.addColorStop(0.38, '#1e1b4b');
+    grad.addColorStop(0.72, '#4c1d95');
+    grad.addColorStop(1.0, '#0f172a');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    // Vivid Nebula Clouds (Magenta + Cyan)
+    const neb1 = g.createRadialGradient(w * 0.25, h * 0.35, 10, w * 0.25, h * 0.35, 190);
+    neb1.addColorStop(0, 'rgba(232,121,249,0.45)'); neb1.addColorStop(1, 'rgba(232,121,249,0)');
+    g.fillStyle = neb1; g.fillRect(0, 0, w, h);
+    const neb2 = g.createRadialGradient(w * 0.78, h * 0.58, 10, w * 0.78, h * 0.58, 210);
+    neb2.addColorStop(0, 'rgba(56,189,248,0.42)'); neb2.addColorStop(1, 'rgba(56,189,248,0)');
+    g.fillStyle = neb2; g.fillRect(0, 0, w, h);
+    // Dense Cosmic Starfield
+    for (let i = 0; i < 120; i++) {
+      g.fillStyle = i % 4 === 0 ? '#fde047' : (i % 3 === 0 ? '#67e8f9' : '#ffffff');
+      const r = (i % 5 === 0) ? 2.4 : 1.3;
+      g.beginPath(); g.arc((i * 89) % w, (i * 61) % h, r, 0, Math.PI * 2); g.fill();
+    }
   })
 };
 
@@ -488,6 +514,17 @@ const texIce = makeCanvasTex(256, 128, (g, w, h) => {
     g.closePath(); g.fill();
   }
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, 8);
+});
+const texSpace = makeCanvasTex(256, 128, (g, w, h) => {
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#312e81');
+  grad.addColorStop(1, '#0f172a');
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#c084fc'; g.lineWidth = 3;
+  g.strokeRect(4, 4, w - 8, h - 8);
+  g.strokeStyle = 'rgba(56,189,248,0.55)'; g.lineWidth = 2;
+  for (let x = 32; x < w; x += 32) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, h - 8); g.stroke(); }
+  g.fillStyle = '#e879f9'; g.fillRect(0, 0, w, 9);
 });
 
 scene.background = skyTextures.MUSHROOM;
@@ -969,7 +1006,8 @@ function createBoss3D(theme) {
     WATER:    { body: 0x0369a1, em: 0x082f49, crys: 0x67e8f9, eye: 0xfef08a, glow: 0x38bdf8 },
     FIRE:     { body: 0x450a0a, em: 0x7c2d12, crys: 0xf97316, eye: 0xfde047, glow: 0xf97316 },
     THUNDER:  { body: 0x1e1b4b, em: 0x312e81, crys: 0x38bdf8, eye: 0xf43f5e, glow: 0x38bdf8 },
-    ICE:      { body: 0x0ea5e9, em: 0x0369a1, crys: 0xe0f2fe, eye: 0xfef08a, glow: 0x7dd3fc }
+    ICE:      { body: 0x0ea5e9, em: 0x0369a1, crys: 0xe0f2fe, eye: 0xfef08a, glow: 0x7dd3fc },
+    SPACE:    { body: 0x7c3aed, em: 0x4c1d95, crys: 0xf472b6, eye: 0x38bdf8, glow: 0xe879f9 }
   };
   const p = pals[theme] || pals.THUNDER;
   const g = new THREE.Group();

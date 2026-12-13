@@ -14,12 +14,13 @@ function startNewGame(startAt = 'STAGE1') {
   overlayGameOver.classList.add('hidden');
   overlayVictory.classList.add('hidden');
   warpOverlay.classList.add('hidden');
-  if (startAt === 'STAGE2') setupStage2();
-  else if (startAt === 'STAGE3') setupStage3();
-  else if (startAt === 'STAGE4') setupStage4();
-  else if (startAt === 'STAGE5') setupStage5();
-  else if (startAt === 'BOSS') setupBossStage('ICE');
-  else setupStage1(true);
+  if (startAt === 'STAGE2') setupStage2(1);
+  else if (startAt === 'STAGE3') setupStage3(1);
+  else if (startAt === 'STAGE4') setupStage4(1);
+  else if (startAt === 'STAGE5') setupStage5(1);
+  else if (startAt === 'STAGE6') setupStage6(1);
+  else if (startAt === 'BOSS') setupBossStage('SPACE');
+  else setupStage1(true, 1);
 }
 
 function triggerGameOver() {
@@ -65,13 +66,13 @@ function respawnFromCheckpoint() {
   player.y = cp.active ? cp.y : 2.0;
   heroMesh.visible = true;
   // Clear active hazards near player
-  [lavaRocks, icicles, shockwaves, electricWaves].forEach(arr => {
+  [lavaRocks, icicles, shockwaves, electricWaves, diagonalMeteors, meteorBlasts].forEach(arr => {
     while (arr.length) {
       const it = arr.pop();
       if (it && it.mesh) worldGroup.remove(it.mesh);
     }
   });
-  const themeMap = { PLAY_STAGE1: 'MUSHROOM', PLAY_STAGE2: 'WATER', PLAY_STAGE3: 'FIRE', PLAY_STAGE4: 'THUNDER', PLAY_STAGE5: 'ICE' };
+  const themeMap = { PLAY_STAGE1: 'MUSHROOM', PLAY_STAGE2: 'WATER', PLAY_STAGE3: 'FIRE', PLAY_STAGE4: 'THUNDER', PLAY_STAGE5: 'ICE', PLAY_STAGE6: 'SPACE' };
   AudioFX.bgmKey = null;
   AudioFX.playBGM(themeMap[STATE.mode] || 'MUSHROOM', false);
   spawnParticles3D(player.x, player.y + 0.8, 22, [0x34d399, 0xfde047, 0x38bdf8, 0xffffff], 2.5, 8, 0.6);
@@ -99,7 +100,7 @@ function triggerFinale() {
 
 // --- Agile Jump & Combat Actions ---
 function isPlayableMode() {
-  return ['PLAY_STAGE1', 'PLAY_STAGE2', 'PLAY_STAGE3', 'PLAY_STAGE4', 'PLAY_STAGE5', 'PLAY_BOSS'].includes(STATE.mode);
+  return ['PLAY_STAGE1', 'PLAY_STAGE2', 'PLAY_STAGE3', 'PLAY_STAGE4', 'PLAY_STAGE5', 'PLAY_STAGE6', 'PLAY_BOSS'].includes(STATE.mode);
 }
 
 function executeJump(isFirst) {
@@ -345,7 +346,7 @@ function damageBoss(dmg, hx, hy) {
   spawnParticles3D(hx, hy, 16, [0xfde047, 0xe879f9, 0xf97316, 0xffffff], 3, 9, 0.55);
   updateHUD();
   if (boss.hp <= 0) {
-    if (boss.theme === 'ICE') {
+    if (boss.theme === 'SPACE') {
       triggerFinale();
     } else {
       boss.state = 'DEFEATED';
@@ -446,15 +447,19 @@ function update(dt) {
     if (STATE.warpTimer >= 1.45) {
       warpOverlay.classList.add('hidden');
       heroMesh.rotation.y = 0;
-      if (STATE.nextStage === 'BOSS_MUSHROOM') setupBossStage('MUSHROOM');
-      else if (STATE.nextStage === 'STAGE2') setupStage2();
+      const nextSub = STATE.nextSubStage || 1;
+      if (STATE.nextStage === 'STAGE1') setupStage1(true, nextSub);
+      else if (STATE.nextStage === 'BOSS_MUSHROOM') setupBossStage('MUSHROOM');
+      else if (STATE.nextStage === 'STAGE2') setupStage2(nextSub);
       else if (STATE.nextStage === 'BOSS_WATER') setupBossStage('WATER');
-      else if (STATE.nextStage === 'STAGE3') setupStage3();
+      else if (STATE.nextStage === 'STAGE3') setupStage3(nextSub);
       else if (STATE.nextStage === 'BOSS_FIRE') setupBossStage('FIRE');
-      else if (STATE.nextStage === 'STAGE4') setupStage4();
+      else if (STATE.nextStage === 'STAGE4') setupStage4(nextSub);
       else if (STATE.nextStage === 'BOSS_THUNDER') setupBossStage('THUNDER');
-      else if (STATE.nextStage === 'STAGE5') setupStage5();
-      else setupBossStage('ICE');
+      else if (STATE.nextStage === 'STAGE5') setupStage5(nextSub);
+      else if (STATE.nextStage === 'BOSS_ICE') setupBossStage('ICE');
+      else if (STATE.nextStage === 'STAGE6') setupStage6(nextSub);
+      else setupBossStage('SPACE');
     }
     return;
   }
@@ -499,9 +504,11 @@ function update(dt) {
   const isFire = STATE.mode === 'PLAY_STAGE3' || (isSpace && STATE.bossTheme === 'FIRE');
   const isThunder = STATE.mode === 'PLAY_STAGE4' || (isSpace && STATE.bossTheme === 'THUNDER');
   const isIce = STATE.mode === 'PLAY_STAGE5' || (isSpace && STATE.bossTheme === 'ICE');
+  const isSpaceWorld = STATE.mode === 'PLAY_STAGE6' || (isSpace && STATE.bossTheme === 'SPACE');
 
   const curChar = getCurrentChar();
-  const gravity = (isSpace ? 27.5 : (isWater ? 32.0 : 37.0)) * (curChar.gravMult || 1.0);
+  const baseGravity = isSpaceWorld ? 16.5 : (isSpace ? 27.5 : (isWater ? 32.0 : 37.0));
+  const gravity = baseGravity * (curChar.gravMult || 1.0);
   const moveSpeed = curChar.moveSpeed || 10.6;
 
   if (player.dashTimer > 0) {
@@ -823,6 +830,20 @@ function update(dt) {
         }
       }
     }
+    // Smash diagonal space meteors mid-air!
+    if (!hit && isSpaceWorld) {
+      for (let k = diagonalMeteors.length - 1; k >= 0; k--) {
+        const dm = diagonalMeteors[k];
+        if (Math.hypot(pr.x - dm.x, pr.y - dm.y) < dm.r + pr.r + 0.35) {
+          if (dm.warnRing) worldGroup.remove(dm.warnRing);
+          worldGroup.remove(dm.mesh); diagonalMeteors.splice(k, 1);
+          addScoreAndCoins(80); STATE.starEnergy = Math.min(100, STATE.starEnergy + 10);
+          AudioFX.hit(); spawnParticles3D(dm.x, dm.y, 14, [0xe879f9, 0xfde047, 0xf97316], 2.5, 8, 0.45);
+          updateHUD();
+          if (!pr.superStar && !pr.pierce) { hit = true; break; }
+        }
+      }
+    }
     // Smash falling icicles!
     if (!hit && isIce) {
       for (let k = icicles.length - 1; k >= 0; k--) {
@@ -926,11 +947,23 @@ function update(dt) {
     });
     const dx = player.x - portal.x, dy = (player.y + 0.7) - portal.y;
     if (dx * dx + dy * dy < 2.2 * 2.2) {
-      if (STATE.mode === 'PLAY_STAGE1') { STATE.nextStage = 'BOSS_MUSHROOM'; warpText.textContent = '👑 ทะลุมิติสู่บอสโลกทุ่งเห็ด 3D! 👑'; }
-      else if (STATE.mode === 'PLAY_STAGE2') { STATE.nextStage = 'BOSS_WATER'; warpText.textContent = '🌊 ทะลุมิติสู่บอสโลกแห่งน้ำ 3D! 🌊'; }
-      else if (STATE.mode === 'PLAY_STAGE3') { STATE.nextStage = 'BOSS_FIRE'; warpText.textContent = '🌋 ทะลุมิติสู่บอสโลกแห่งไฟ 3D! 🌋'; }
-      else if (STATE.mode === 'PLAY_STAGE4') { STATE.nextStage = 'BOSS_THUNDER'; warpText.textContent = '⚡ ทะลุมิติสู่บอสโลกสายฟ้า 3D! ⚡'; }
-      else { STATE.nextStage = 'BOSS_ICE'; warpText.textContent = '❄️ ทะลุมิติสู่บอสใหญ่จักรพรรดิน้ำแข็ง 3D! ❄️'; }
+      const stageMeta = {
+        PLAY_STAGE1: { next: 'STAGE1', boss: 'BOSS_MUSHROOM', wNum: 1, name: 'ทุ่งเห็ด', icon: '🍄', bossTxt: '👑 ทะลุมิติสู่บอสโลกทุ่งเห็ด 3D! 👑' },
+        PLAY_STAGE2: { next: 'STAGE2', boss: 'BOSS_WATER', wNum: 2, name: 'โลกแห่งน้ำ', icon: '🌊', bossTxt: '🌊 ทะลุมิติสู่บอสโลกแห่งน้ำ 3D! 🌊' },
+        PLAY_STAGE3: { next: 'STAGE3', boss: 'BOSS_FIRE', wNum: 3, name: 'โลกแห่งไฟ', icon: '🌋', bossTxt: '🌋 ทะลุมิติสู่บอสโลกแห่งไฟ 3D! 🌋' },
+        PLAY_STAGE4: { next: 'STAGE4', boss: 'BOSS_THUNDER', wNum: 4, name: 'โลกสายฟ้า', icon: '⚡', bossTxt: '⚡ ทะลุมิติสู่บอสโลกสายฟ้า 3D! ⚡' },
+        PLAY_STAGE5: { next: 'STAGE5', boss: 'BOSS_ICE', wNum: 5, name: 'โลกน้ำแข็ง', icon: '❄️', bossTxt: '❄️ ทะลุมิติสู่บอสโลกน้ำแข็ง 3D! ❄️' },
+        PLAY_STAGE6: { next: 'STAGE6', boss: 'BOSS_SPACE', wNum: 6, name: 'โลกอวกาศ', icon: '🚀', bossTxt: '🌌 ทะลุมิติสู่บอสใหญ่จักรพรรดิอวกาศ 3D! 🌌' }
+      }[STATE.mode];
+      if (stageMeta && (STATE.subStage || 1) < 3) {
+        STATE.nextStage = stageMeta.next;
+        STATE.nextSubStage = (STATE.subStage || 1) + 1;
+        warpText.textContent = stageMeta.icon + ' ผ่านด่าน! เข้าสู่ด่าน ' + stageMeta.wNum + '-' + STATE.nextSubStage + ' (' + stageMeta.name + ') ' + stageMeta.icon;
+      } else if (stageMeta) {
+        STATE.nextStage = stageMeta.boss;
+        STATE.nextSubStage = 1;
+        warpText.textContent = stageMeta.bossTxt;
+      }
       STATE.mode = 'PORTAL_WARP'; STATE.warpTimer = 0; addScoreAndCoins(300);
       AudioFX.portal(); warpOverlay.classList.remove('hidden'); updateHUD();
       return;
@@ -1109,6 +1142,7 @@ document.getElementById('btn-start-stage2').addEventListener('click', () => star
 document.getElementById('btn-start-stage3').addEventListener('click', () => startNewGame('STAGE3'));
 document.getElementById('btn-start-stage4').addEventListener('click', () => startNewGame('STAGE4'));
 document.getElementById('btn-start-stage5').addEventListener('click', () => startNewGame('STAGE5'));
+document.getElementById('btn-start-stage6').addEventListener('click', () => startNewGame('STAGE6'));
 document.getElementById('btn-start-boss').addEventListener('click', () => startNewGame('BOSS'));
 document.getElementById('btn-retry').addEventListener('click', respawnFromCheckpoint);
 document.getElementById('btn-retry-stage1').addEventListener('click', () => startNewGame('STAGE1'));
@@ -1122,7 +1156,7 @@ btnMute.addEventListener('click', () => {
   if (AudioFX.muted) AudioFX.stopBGM();
   else if (isPlayableMode()) {
     const isBoss = STATE.mode === 'PLAY_BOSS';
-    const curTheme = isBoss ? STATE.bossTheme : (STATE.mode === 'PLAY_STAGE2' ? 'WATER' : (STATE.mode === 'PLAY_STAGE3' ? 'FIRE' : (STATE.mode === 'PLAY_STAGE4' ? 'THUNDER' : (STATE.mode === 'PLAY_STAGE5' ? 'ICE' : 'MUSHROOM'))));
+    const curTheme = isBoss ? STATE.bossTheme : (STATE.mode === 'PLAY_STAGE2' ? 'WATER' : (STATE.mode === 'PLAY_STAGE3' ? 'FIRE' : (STATE.mode === 'PLAY_STAGE4' ? 'THUNDER' : (STATE.mode === 'PLAY_STAGE5' ? 'ICE' : (STATE.mode === 'PLAY_STAGE6' ? 'SPACE' : 'MUSHROOM')))));
     AudioFX.bgmKey = null;
     AudioFX.playBGM(curTheme, isBoss);
   }
