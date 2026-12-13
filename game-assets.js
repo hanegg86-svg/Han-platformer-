@@ -1052,59 +1052,342 @@ function createPortal3D(x, y) {
 }
 
 function createBoss3D(theme) {
-  const pals = {
-    MUSHROOM: { body: 0xb91c1c, em: 0x450a0a, crys: 0xffffff, eye: 0xfde047, glow: 0xf87171 },
-    WATER:    { body: 0x0369a1, em: 0x082f49, crys: 0x67e8f9, eye: 0xfef08a, glow: 0x38bdf8 },
-    FIRE:     { body: 0x450a0a, em: 0x7c2d12, crys: 0xf97316, eye: 0xfde047, glow: 0xf97316 },
-    THUNDER:  { body: 0x1e1b4b, em: 0x312e81, crys: 0x38bdf8, eye: 0xf43f5e, glow: 0x38bdf8 },
-    ICE:      { body: 0x0ea5e9, em: 0x0369a1, crys: 0xe0f2fe, eye: 0xfef08a, glow: 0x7dd3fc },
-    SPACE:    { body: 0x7c3aed, em: 0x4c1d95, crys: 0xf472b6, eye: 0x38bdf8, glow: 0xe879f9 }
-  };
-  const p = pals[theme] || pals.THUNDER;
   const g = new THREE.Group();
+  let body = null;
+  let crown = new THREE.Group();
+  let baseEmissive = 0x331111;
+  let armL = null, armR = null, spinPart = null;
 
-  const body = new THREE.Mesh(
-    new THREE.BoxGeometry(2.6, 3.2, 2.2),
-    new THREE.MeshStandardMaterial({ color: p.body, emissive: p.em, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.25 })
-  );
-  body.position.y = 1.6; body.castShadow = true;
-  g.add(body);
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.48, metalness: 0.65, roughness: 0.22 });
 
-  // Mushroom Cap for Mushroom King
   if (theme === 'MUSHROOM') {
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(2.05, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
+    // 1. MUSHROOM KING BOSS — Crimson spotted cap, golden purple-gem crown, muscular stem arms, spiked bracers, royal purple cape
+    baseEmissive = 0x451a03;
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0xfde6c4, emissive: baseEmissive, emissiveIntensity: 0.22, roughness: 0.45 });
+    body = new THREE.Mesh(new THREE.SphereGeometry(1.18, 18, 16), stemMat);
+    body.scale.set(1.05, 1.15, 0.95); body.position.y = 1.48; body.castShadow = true;
+
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.72, 12), stemMat);
+    const legR = legL.clone();
+    legL.position.set(-0.55, 0.36, 0); legR.position.set(0.55, 0.36, 0);
+
+    // Muscular arms + spiked gold bracers
+    armL = new THREE.Group(); armL.position.set(-1.32, 1.72, 0.1);
+    const aLMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.15, 10), stemMat);
+    aLMesh.rotation.z = 0.55; aLMesh.position.set(-0.32, -0.25, 0);
+    const brL = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.10, 8, 14), goldMat);
+    brL.position.set(-0.62, -0.52, 0); brL.rotation.y = Math.PI / 2;
+    const fistL = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), stemMat);
+    fistL.position.set(-0.82, -0.68, 0.1);
+    armL.add(aLMesh, brL, fistL);
+
+    armR = new THREE.Group(); armR.position.set(1.32, 1.72, 0.1);
+    const aRMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.15, 10), stemMat);
+    aRMesh.rotation.z = -0.55; aRMesh.position.set(0.32, -0.25, 0);
+    const brR = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.10, 8, 14), goldMat);
+    brR.position.set(0.62, -0.52, 0); brR.rotation.y = Math.PI / 2;
+    const fistR = new THREE.Mesh(new THREE.SphereGeometry(0.34, 10, 10), stemMat);
+    fistR.position.set(0.82, -0.68, 0.1);
+    armR.add(aRMesh, brR, fistR);
+
+    // Royal Purple Cape
+    const cape = new THREE.Mesh(
+      new THREE.BoxGeometry(2.35, 2.05, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x7e22ce, emissive: 0x581c87, emissiveIntensity: 0.4, roughness: 0.5 })
     );
-    cap.position.y = 2.65;
-    g.add(cap);
+    cape.position.set(0, 1.38, -0.95); cape.rotation.x = 0.22;
+
+    // Giant Crimson Spotted Mushroom Cap
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(2.15, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.35, roughness: 0.26 })
+    );
+    cap.position.y = 2.42; cap.castShadow = true;
+    const spotMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.2, roughness: 0.4 });
+    [[0, 3.85, 1.25], [-1.35, 3.25, 1.35], [1.35, 3.25, 1.35], [-1.75, 3.05, -0.5], [1.75, 3.05, -0.5], [0, 3.7, -1.35]].forEach(([sx, sy, sz]) => {
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), spotMat);
+      sp.scale.set(1, 0.65, 0.75); sp.position.set(sx, sy, sz); g.add(sp);
+    });
+
+    // Angry glowing yellow eyes & fanged roar mouth
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.5 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), eyeMat);
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.46, 2.02, 1.04); eyeR.position.set(0.46, 2.02, 1.04);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.25), new THREE.MeshBasicMaterial({ color: 0x2a0808 }));
+    mouth.position.set(0, 1.48, 1.06);
+
+    // Golden Crown with Purple Gems
+    const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.72, 0.68, 8), goldMat);
+    const cGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0xa855f7, emissiveIntensity: 1.2 }));
+    cGem.position.set(0, 0.05, 0.78);
+    crown.add(cBase, cGem);
+    crown.position.y = 4.65;
+
+    g.add(body, legL, legR, armL, armR, cape, cap, eyeL, eyeR, mouth, crown);
+    const bossGlow = new THREE.PointLight(0xc084fc, 3.2, 14); bossGlow.position.set(0, 2.2, 2.2); g.add(bossGlow);
+
+  } else if (theme === 'WATER') {
+    // 2. TIDAL LEVIATHAN BOSS — Cobalt-teal sea king, glowing cyan crystal shoulders, golden coral crown, giant clawed arms
+    baseEmissive = 0x0c4a6e;
+    const scaleMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: baseEmissive, emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.25 });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x0d9488, emissiveIntensity: 0.35, roughness: 0.3 });
+    const crysMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x00e5ff, emissiveIntensity: 1.2, roughness: 0.12 });
+
+    body = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 0.85, 2.35, 14), scaleMat);
+    body.position.y = 1.45; body.castShadow = true;
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.86, 14, 12), bellyMat);
+    belly.scale.set(0.95, 1.25, 0.6); belly.position.set(0, 1.45, 0.68);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.65, 10), scaleMat);
+    tail.position.set(0, 0.55, -1.1); tail.rotation.x = -1.1;
+
+    // Dragon-Sea Head + Side Fins + Glowing Yellow Eyes
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.86, 14, 12), scaleMat);
+    head.scale.set(1.1, 0.92, 1.15); head.position.set(0, 2.82, 0.28);
+    const finL = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.05, 5), crysMat);
+    const finR = finL.clone();
+    finL.position.set(-0.98, 2.88, 0.15); finL.rotation.z = 1.25;
+    finR.position.set(0.98, 2.88, 0.15); finR.rotation.z = -1.25;
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.5 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 10), eyeMat);
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.40, 2.98, 1.04); eyeR.position.set(0.40, 2.98, 1.04);
+
+    // Crystal Shoulder Spikes + Clawed Arms
+    armL = new THREE.Group(); armL.position.set(-1.35, 2.25, 0);
+    const shL1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 6), crysMat); shL1.position.set(-0.2, 0.45, 0); shL1.rotation.z = 0.55;
+    const shL2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.05, 6), crysMat); shL2.position.set(-0.55, 0.25, 0.2); shL2.rotation.z = 0.95;
+    const aL = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.45, 10), scaleMat); aL.position.set(-0.38, -0.58, 0.2); aL.rotation.z = 0.35;
+    armL.add(shL1, shL2, aL);
+
+    armR = new THREE.Group(); armR.position.set(1.35, 2.25, 0);
+    const shR1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 6), crysMat); shR1.position.set(0.2, 0.45, 0); shR1.rotation.z = -0.55;
+    const shR2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.05, 6), crysMat); shR2.position.set(0.55, 0.25, 0.2); shR2.rotation.z = -0.95;
+    const aR = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.45, 10), scaleMat); aR.position.set(0.38, -0.58, 0.2); aR.rotation.z = -0.35;
+    armR.add(shR1, shR2, aR);
+
+    // Golden Sea Crown
+    const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.68, 0.72, 6), goldMat);
+    const cGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), crysMat); cGem.position.set(0, 0.1, 0.72);
+    crown.add(cBase, cGem); crown.position.set(0, 3.82, 0.25);
+
+    g.add(body, belly, tail, head, finL, finR, eyeL, eyeR, armL, armR, crown);
+    const bossGlow = new THREE.PointLight(0x00e5ff, 3.4, 15); bossGlow.position.set(0, 2.4, 2.4); g.add(bossGlow);
+
+  } else if (theme === 'FIRE') {
+    // 3. MAGMA TITAN BOSS — Obsidian stone golem with glowing lava veins, giant magma fists, fire crystal shoulders & fiery crown
+    baseEmissive = 0x9a3412;
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x271515, emissive: baseEmissive, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.2 });
+    const lavaMat = new THREE.MeshStandardMaterial({ color: 0xff6b00, emissive: 0xff4500, emissiveIntensity: 1.45, roughness: 0.15 });
+
+    body = new THREE.Mesh(new THREE.DodecahedronGeometry(1.38, 0), rockMat);
+    body.scale.set(1.15, 1.15, 0.95); body.position.y = 1.75; body.castShadow = true;
+    const coreGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 1), lavaMat);
+    coreGlow.position.set(0, 1.72, 0.68); coreGlow.scale.set(0.9, 1.0, 0.4);
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.95, 0.72), rockMat);
+    const legR = legL.clone();
+    legL.position.set(-0.62, 0.48, 0); legR.position.set(0.62, 0.48, 0);
+
+    // Massive Magma Slam Fists + Fire Crystal Shoulders
+    armL = new THREE.Group(); armL.position.set(-1.55, 2.15, 0.1);
+    const shL = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.4, 5), lavaMat); shL.position.set(-0.15, 0.65, 0); shL.rotation.z = 0.48;
+    const fistL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), rockMat); fistL.position.set(-0.35, -1.05, 0.35);
+    const fistGlowL = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), lavaMat); fistGlowL.position.set(-0.35, -1.05, 0.55);
+    armL.add(shL, fistL, fistGlowL);
+
+    armR = new THREE.Group(); armR.position.set(1.55, 2.15, 0.1);
+    const shR = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.4, 5), lavaMat); shR.position.set(0.15, 0.65, 0); shR.rotation.z = -0.48;
+    const fistR = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), rockMat); fistR.position.set(0.35, -1.05, 0.35);
+    const fistGlowR = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), lavaMat); fistGlowR.position.set(0.35, -1.05, 0.55);
+    armR.add(shR, fistR, fistGlowR);
+
+    // Glowing volcanic face + mouth
+    const head = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.15, 1.12), rockMat);
+    head.position.set(0, 3.02, 0.18);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.6 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), eyeMat);
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.34, 3.16, 0.76); eyeR.position.set(0.34, 3.16, 0.76);
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.34, 0.2), lavaMat);
+    mouth.position.set(0, 2.72, 0.74);
+
+    // Volcanic Fiery Crown
+    const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.72, 0.68, 6), goldMat);
+    const cFlame = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.15, 7), lavaMat); cFlame.position.y = 0.65;
+    crown.add(cBase, cFlame); crown.position.set(0, 3.92, 0.18);
+
+    g.add(body, coreGlow, legL, legR, armL, armR, head, eyeL, eyeR, mouth, crown);
+    const bossGlow = new THREE.PointLight(0xff5500, 3.8, 16); bossGlow.position.set(0, 2.2, 2.4); g.add(bossGlow);
+
+  } else if (theme === 'THUNDER') {
+    // 4. THUNDER EMPEROR BOSS — Deep indigo/gold storm armor, twin back Tesla coils, lightning crown, crimson eyes, thunder staff
+    baseEmissive = 0x312e81;
+    const armorMat = new THREE.MeshStandardMaterial({ color: 0x312e81, emissive: baseEmissive, emissiveIntensity: 0.45, metalness: 0.55, roughness: 0.26 });
+    const voltMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x00e5ff, emissiveIntensity: 1.4, roughness: 0.12 });
+
+    body = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 0.96, 2.05, 10), armorMat);
+    body.position.y = 1.68; body.castShadow = true;
+    const chestBolt = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), goldMat);
+    chestBolt.position.set(0, 1.95, 1.05); chestBolt.scale.set(0.8, 1.2, 0.4);
+    const cape = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.3, 0.16), new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0x3b0764, emissiveIntensity: 0.4 }));
+    cape.position.set(0, 1.48, -0.95); cape.rotation.x = 0.18;
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.95, 8), armorMat);
+    const legR = legL.clone();
+    legL.position.set(-0.52, 0.48, 0); legR.position.set(0.52, 0.48, 0);
+
+    // Helmet + Glowing Red Eyes
+    const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.96, 10), armorMat);
+    helm.position.set(0, 3.08, 0.08);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.44, 0.35), new THREE.MeshBasicMaterial({ color: 0x09090b }));
+    visor.position.set(0, 3.05, 0.58);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 1.7 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), eyeMat);
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.24, 3.08, 0.78); eyeR.position.set(0.24, 3.08, 0.78);
+
+    // Twin Back Tesla Coils!
+    [-1.08, 1.08].forEach((tx) => {
+      const coil = new THREE.Group();
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.75, 8), goldMat);
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.30, 10, 10), voltMat); orb.position.y = 0.95;
+      coil.add(rod, orb);
+      coil.position.set(tx, 3.05, -0.58);
+      coil.rotation.z = tx < 0 ? 0.32 : -0.32;
+      g.add(coil);
+    });
+
+    // Shoulders + Thunder Staff
+    armL = new THREE.Group(); armL.position.set(-1.38, 2.35, 0);
+    const shL = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.25, 6), voltMat); shL.position.set(-0.15, 0.45, 0); shL.rotation.z = 0.65;
+    const aL = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 1.25, 8), armorMat); aL.position.set(-0.32, -0.45, 0.15); aL.rotation.z = 0.3;
+    // Thunder Staff held in left arm
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8), goldMat); staff.position.set(-0.68, -0.1, 0.35);
+    const staffOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), voltMat); staffOrb.position.set(-0.68, 1.55, 0.35);
+    armL.add(shL, aL, staff, staffOrb);
+
+    armR = new THREE.Group(); armR.position.set(1.38, 2.35, 0);
+    const shR = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.25, 6), voltMat); shR.position.set(0.15, 0.45, 0); shR.rotation.z = -0.65;
+    const aR = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 1.25, 8), armorMat); aR.position.set(0.32, -0.45, 0.15); aR.rotation.z = -0.3;
+    armR.add(shR, aR);
+
+    // Jagged Lightning Crown
+    [-0.45, 0, 0.45].forEach((cx, idx) => {
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.18, idx === 1 ? 1.15 : 0.85, 5), goldMat);
+      sp.position.set(cx, idx === 1 ? 0.35 : 0.2, 0); sp.rotation.z = -cx * 0.45;
+      crown.add(sp);
+    });
+    crown.position.set(0, 3.78, 0.08);
+
+    g.add(body, chestBolt, cape, legL, legR, helm, visor, eyeL, eyeR, armL, armR, crown);
+    const bossGlow = new THREE.PointLight(0x00e5ff, 3.6, 16); bossGlow.position.set(0, 2.5, 2.5); g.add(bossGlow);
+
+  } else if (theme === 'ICE') {
+    // 5. FROST EMPEROR BOSS — Faceted glacial crystal titan, jagged ice beard, icicle shoulders, golden frost crown & spinning blizzard swirl
+    baseEmissive = 0x0369a1;
+    const iceMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: baseEmissive, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.92 });
+    const frostMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 0.95, roughness: 0.1 });
+
+    body = new THREE.Mesh(new THREE.DodecahedronGeometry(1.34, 0), iceMat);
+    body.scale.set(1.12, 1.18, 0.92); body.position.y = 1.78; body.castShadow = true;
+    const legL = new THREE.Mesh(new THREE.OctahedronGeometry(0.52, 0), iceMat);
+    const legR = legL.clone();
+    legL.scale.set(0.9, 1.45, 0.9); legL.position.set(-0.58, 0.58, 0);
+    legR.scale.set(0.9, 1.45, 0.9); legR.position.set(0.58, 0.58, 0);
+
+    // Crystal Head + Jagged Ice Beard + Glowing Gold Eyes
+    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.76, 0), iceMat);
+    head.position.set(0, 3.05, 0.15);
+    const beard = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.05, 6), frostMat);
+    beard.position.set(0, 2.38, 0.65); beard.rotation.x = Math.PI;
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.6 });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.20, 10, 10), eyeMat);
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.30, 3.16, 0.78); eyeR.position.set(0.30, 3.16, 0.78);
+
+    // Icicle Shoulders + Glacial Arms + Spinning Blizzard Swirl
+    armL = new THREE.Group(); armL.position.set(-1.48, 2.28, 0);
+    const shL = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.5, 5), frostMat); shL.position.set(-0.18, 0.62, 0); shL.rotation.z = 0.58;
+    const fistL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), iceMat); fistL.position.set(-0.35, -0.92, 0.25);
+    armL.add(shL, fistL);
+
+    armR = new THREE.Group(); armR.position.set(1.48, 2.28, 0);
+    const shR = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.5, 5), frostMat); shR.position.set(0.18, 0.62, 0); shR.rotation.z = -0.58;
+    const fistR = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), iceMat); fistR.position.set(0.35, -0.65, 0.35);
+    spinPart = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.08, 8, 22), frostMat);
+    spinPart.position.set(0.55, 0.25, 0.45); spinPart.rotation.x = Math.PI / 3;
+    armR.add(shR, fistR, spinPart);
+
+    // Golden Frost Crown
+    const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.68, 0.68, 6), goldMat);
+    const cGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), frostMat); cGem.position.set(0, 0.05, 0.74);
+    crown.add(cBase, cGem); crown.position.set(0, 3.92, 0.15);
+
+    g.add(body, legL, legR, head, beard, eyeL, eyeR, armL, armR, crown);
+    const bossGlow = new THREE.PointLight(0x7dd3fc, 3.6, 16); bossGlow.position.set(0, 2.4, 2.5); g.add(bossGlow);
+
+  } else {
+    // 6. COSMIC OVERLORD BOSS (FINAL BOSS) — Starry neon-violet armor, magenta crystal shoulders, curved horns, cyan glowing eyes & orbiting galaxy ring!
+    baseEmissive = 0x581c87;
+    const nebMat = new THREE.MeshStandardMaterial({ color: 0x6d28d9, emissive: baseEmissive, emissiveIntensity: 0.55, metalness: 0.55, roughness: 0.22 });
+    const magMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xe879f9, emissiveIntensity: 1.4, roughness: 0.12 });
+    const cyanMat = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.7 });
+
+    body = new THREE.Mesh(new THREE.CylinderGeometry(1.16, 0.88, 2.15, 12), nebMat);
+    body.position.y = 1.82; body.castShadow = true;
+    const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), magMat);
+    chestGem.position.set(0, 2.12, 1.02);
+    const cape = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.45, 0.16), new THREE.MeshStandardMaterial({ color: 0xa21caf, emissive: 0x701a75, emissiveIntensity: 0.55 }));
+    cape.position.set(0, 1.55, -0.92); cape.rotation.x = 0.2;
+    const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.95, 8), nebMat);
+    const legR = legL.clone();
+    legL.position.set(-0.48, 0.55, 0); legR.position.set(0.48, 0.55, 0);
+
+    // Cosmic Helmet + Curved Horns + Electric Cyan Eyes
+    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.76, 14, 12), nebMat);
+    helm.position.set(0, 3.18, 0.08);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.52, 0.35), new THREE.MeshBasicMaterial({ color: 0x090418 }));
+    visor.position.set(0, 3.15, 0.62);
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), cyanMat);
+    const eyeR = eyeL.clone();
+    eyeL.position.set(-0.26, 3.22, 0.80); eyeR.position.set(0.26, 3.22, 0.80);
+    const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.05, 8), magMat);
+    const hornR = hornL.clone();
+    hornL.position.set(-0.82, 3.68, 0); hornL.rotation.z = 0.55;
+    hornR.position.set(0.82, 3.68, 0); hornR.rotation.z = -0.55;
+
+    // Magenta Crystal Shoulders + Cosmic Arms
+    armL = new THREE.Group(); armL.position.set(-1.45, 2.42, 0);
+    const shL = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.45, 6), magMat); shL.position.set(-0.18, 0.52, 0); shL.rotation.z = 0.65;
+    const aL = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 1.25, 8), nebMat); aL.position.set(-0.32, -0.45, 0.18); aL.rotation.z = 0.35;
+    armL.add(shL, aL);
+
+    armR = new THREE.Group(); armR.position.set(1.45, 2.42, 0);
+    const shR = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.45, 6), magMat); shR.position.set(0.18, 0.52, 0); shR.rotation.z = -0.65;
+    const aR = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 1.25, 8), nebMat); aR.position.set(0.32, -0.45, 0.18); aR.rotation.z = -0.35;
+    armR.add(shR, aR);
+
+    // Orbiting Galaxy Rings + Mini Planets around Cosmic Overlord!
+    spinPart = new THREE.Group();
+    spinPart.position.set(0, 1.95, 0);
+    const galRing1 = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.08, 8, 32), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78 }));
+    galRing1.rotation.x = 1.25; galRing1.rotation.y = 0.35;
+    const galRing2 = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.72 }));
+    galRing2.rotation.x = 1.45; galRing2.rotation.y = -0.42;
+    const miniPlanet = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), goldMat);
+    miniPlanet.position.set(2.35, 0, 0);
+    spinPart.add(galRing1, galRing2, miniPlanet);
+
+    // Golden Cosmic Crown + Floating Halo
+    const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.60, 0.65, 6), goldMat);
+    const cHalo = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.05, 8, 20), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+    cHalo.rotation.x = Math.PI / 2; cHalo.position.y = 0.62;
+    crown.add(cBase, cHalo); crown.position.set(0, 4.02, 0.08);
+
+    g.add(body, chestGem, cape, legL, legR, helm, visor, eyeL, eyeR, hornL, hornR, armL, armR, spinPart, crown);
+    const bossGlow = new THREE.PointLight(0xe879f9, 4.0, 18); bossGlow.position.set(0, 2.5, 2.6); g.add(bossGlow);
   }
 
-  const crysMat = new THREE.MeshStandardMaterial({ color: p.crys, emissive: p.crys, emissiveIntensity: 1.18, roughness: 0.15 });
-  const shL = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 6), crysMat);
-  shL.position.set(-1.55, 2.4, 0); shL.rotation.z = 0.7;
-  const shR = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 6), crysMat);
-  shR.position.set(1.55, 2.4, 0); shR.rotation.z = -0.7;
-  g.add(shL, shR);
-
-  const crown = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.85, 0.65, 0.6, 6),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xeab308, emissiveIntensity: 0.45, metalness: 0.55, roughness: 0.25 })
-  );
-  crown.position.y = theme === 'MUSHROOM' ? 4.4 : 3.75;
-  g.add(crown);
-
-  const eyeMat = new THREE.MeshStandardMaterial({ color: p.eye, emissive: p.eye, emissiveIntensity: 1.0 });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), eyeMat);
-  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), eyeMat);
-  eyeL.position.set(-0.55, 1.95, 1.12); eyeR.position.set(0.55, 1.95, 1.12);
-  g.add(eyeL, eyeR);
-
-  const glow = new THREE.PointLight(p.glow, 3.4, 15);
-  glow.position.set(0, 2.0, 2.0);
-  g.add(glow);
-
-  g.userData = { crown, body, baseEmissive: p.em };
+  g.userData = { crown, body, baseEmissive, armL, armR, spinPart };
   return g;
 }
 

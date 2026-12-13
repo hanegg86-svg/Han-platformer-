@@ -2325,6 +2325,14 @@ function updateBossAI(dt) {
     boss.mesh.userData.body.material.emissive.setHex(boss.hurtTimer > 0 ? 0xffffff : boss.mesh.userData.baseEmissive);
   }
   boss.mesh.userData.crown.rotation.y += dt * 2.1;
+  if (boss.mesh.userData.armL && boss.mesh.userData.armR) {
+    const sw = Math.sin(STATE.time * (boss.phaseNum === 2 ? 6.5 : 3.8)) * 0.22;
+    boss.mesh.userData.armL.rotation.x = sw;
+    boss.mesh.userData.armR.rotation.x = -sw;
+  }
+  if (boss.mesh.userData.spinPart) {
+    boss.mesh.userData.spinPart.rotation.y += dt * (boss.phaseNum === 2 ? 3.2 : 1.8);
+  }
   boss.facing = player.x < boss.x ? -1 : 1;
 
   // Player vs Boss body collision (skip while Thunder Emperor is blinked out)
