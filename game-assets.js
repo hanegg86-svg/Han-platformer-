@@ -312,7 +312,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.28;
+renderer.toneMappingExposure = 1.36;
 renderer.outputEncoding = THREE.sRGBEncoding;
 threeRoot.appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
@@ -555,10 +555,10 @@ function handleResize() {
 }
 
 // 3-Point Studio Lighting
-const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x14532d, 0.92);
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.08);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.32);
+const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.48);
 dirLight.position.set(14, 24, 16);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set(1024, 1024);
@@ -570,7 +570,7 @@ dirLight.shadow.camera.bottom = -10;
 scene.add(dirLight);
 scene.add(dirLight.target);
 
-const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
 rimLight.position.set(-14, 10, -14);
 scene.add(rimLight);
 
@@ -914,55 +914,106 @@ function createNeedleHero3D() {
   return group;
 }
 
+function enhanceHeroVividness(group, auraColor) {
+  group.traverse((obj) => {
+    if (obj.isMesh && obj.material && obj.material.isMeshStandardMaterial) {
+      const m = obj.material;
+      const hsl = {};
+      m.color.getHSL(hsl);
+      // Deepen & saturate character colors for vivid arcade pop
+      m.color.setHSL(hsl.h, Math.min(1.0, hsl.s * 1.32), Math.max(0.08, Math.min(0.82, hsl.l * 0.94)));
+      if (m.emissiveIntensity < 0.28 && hsl.s > 0.25) {
+        m.emissive.copy(m.color);
+        m.emissiveIntensity = 0.26;
+      } else if (m.emissiveIntensity >= 0.28) {
+        m.emissiveIntensity = Math.min(1.35, m.emissiveIntensity * 1.28);
+      }
+      m.roughness = Math.max(0.14, (m.roughness || 0.4) * 0.78);
+    }
+  });
+  const auraRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.62, 0.055, 8, 24),
+    new THREE.MeshBasicMaterial({ color: auraColor, transparent: true, opacity: 0.65 })
+  );
+  auraRing.rotation.x = Math.PI / 2;
+  auraRing.position.y = 0.06;
+  const heroLight = new THREE.PointLight(auraColor, 1.5, 6.5);
+  heroLight.position.set(0, 0.9, 1.2);
+  group.add(auraRing, heroLight);
+  return group;
+}
+
 function createHero3D(charId) {
-  if (charId === 'bomby') return createBombyHero3D();
-  if (charId === 'leafy') return createLeafyHero3D();
-  if (charId === 'needle') return createNeedleHero3D();
-  return createFlameHero3D();
+  if (charId === 'bomby') return enhanceHeroVividness(createBombyHero3D(), 0xfacc15);
+  if (charId === 'leafy') return enhanceHeroVividness(createLeafyHero3D(), 0x22c55e);
+  if (charId === 'needle') return enhanceHeroVividness(createNeedleHero3D(), 0xf43f5e);
+  return enhanceHeroVividness(createFlameHero3D(), 0xff6b00);
 }
 
 function createBombProjectileMesh(scale = 1) {
   const g = new THREE.Group();
   const b = new THREE.Mesh(
-    new THREE.SphereGeometry(0.32 * scale, 14, 12),
-    new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.35, metalness: 0.35 })
+    new THREE.SphereGeometry(0.36 * scale, 14, 12),
+    new THREE.MeshStandardMaterial({ color: 0x09090b, emissive: 0x7f1d1d, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.6 })
+  );
+  const band = new THREE.Mesh(
+    new THREE.TorusGeometry(0.36 * scale, 0.055 * scale, 8, 18),
+    new THREE.MeshBasicMaterial({ color: 0xff3b30 })
   );
   const sp = new THREE.Mesh(
-    new THREE.SphereGeometry(0.12 * scale, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xf97316 })
+    new THREE.SphereGeometry(0.17 * scale, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a })
   );
-  sp.position.set(0, 0.34 * scale, 0);
-  g.add(b, sp);
+  sp.position.set(0, 0.38 * scale, 0);
+  const spHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(0.25 * scale, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff6b00, transparent: true, opacity: 0.65 })
+  );
+  spHalo.position.set(0, 0.38 * scale, 0);
+  g.add(b, band, sp, spHalo);
   return g;
 }
 
 function createLeafProjectileMesh(scale = 1) {
+  const g = new THREE.Group();
   const shape = new THREE.Shape();
-  shape.moveTo(0, -0.32 * scale);
-  shape.bezierCurveTo(0.24 * scale, -0.1, 0.24 * scale, 0.14 * scale, 0, 0.36 * scale);
-  shape.bezierCurveTo(-0.24 * scale, 0.14 * scale, -0.24 * scale, -0.1, 0, -0.32 * scale);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.06 * scale, bevelEnabled: false });
+  shape.moveTo(0, -0.36 * scale);
+  shape.bezierCurveTo(0.28 * scale, -0.1, 0.28 * scale, 0.16 * scale, 0, 0.40 * scale);
+  shape.bezierCurveTo(-0.28 * scale, 0.16 * scale, -0.28 * scale, -0.1, 0, -0.36 * scale);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.07 * scale, bevelEnabled: false });
   geo.center();
-  return new THREE.Mesh(
+  const leaf = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.55, roughness: 0.25 })
+    new THREE.MeshStandardMaterial({ color: 0x00ff66, emissive: 0x16a34a, emissiveIntensity: 1.15, roughness: 0.18 })
   );
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.36 * scale, 0.045 * scale, 6, 16),
+    new THREE.MeshBasicMaterial({ color: 0xbef264, transparent: true, opacity: 0.85 })
+  );
+  g.add(leaf, halo);
+  return g;
 }
 
 function createNeedleProjectileMesh(facing = 1, scale = 1) {
   const g = new THREE.Group();
   const needle = new THREE.Mesh(
-    new THREE.ConeGeometry(0.11 * scale, 0.95 * scale, 10),
-    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, emissive: 0x38bdf8, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.9 })
+    new THREE.ConeGeometry(0.13 * scale, 1.08 * scale, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x00e5ff, emissiveIntensity: 1.2, roughness: 0.08, metalness: 0.9 })
   );
   needle.rotation.z = facing >= 0 ? -Math.PI / 2 : Math.PI / 2;
   const tail = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11 * scale, 0.11 * scale, 0.18 * scale, 10),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.35 })
+    new THREE.CylinderGeometry(0.14 * scale, 0.14 * scale, 0.22 * scale, 10),
+    new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 0.95 })
   );
   tail.rotation.z = Math.PI / 2;
-  tail.position.x = -facing * 0.42 * scale;
-  g.add(needle, tail);
+  tail.position.x = -facing * 0.46 * scale;
+  const sonicRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.24 * scale, 0.04 * scale, 6, 14),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+  );
+  sonicRing.rotation.y = Math.PI / 2;
+  sonicRing.position.x = -facing * 0.12 * scale;
+  g.add(needle, tail, sonicRing);
   return g;
 }
 
@@ -1029,7 +1080,7 @@ function createBoss3D(theme) {
     g.add(cap);
   }
 
-  const crysMat = new THREE.MeshStandardMaterial({ color: p.crys, emissive: p.crys, emissiveIntensity: 0.65, roughness: 0.2 });
+  const crysMat = new THREE.MeshStandardMaterial({ color: p.crys, emissive: p.crys, emissiveIntensity: 1.18, roughness: 0.15 });
   const shL = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 6), crysMat);
   shL.position.set(-1.55, 2.4, 0); shL.rotation.z = 0.7;
   const shR = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 6), crysMat);
@@ -1049,7 +1100,7 @@ function createBoss3D(theme) {
   eyeL.position.set(-0.55, 1.95, 1.12); eyeR.position.set(0.55, 1.95, 1.12);
   g.add(eyeL, eyeR);
 
-  const glow = new THREE.PointLight(p.glow, 2.4, 13);
+  const glow = new THREE.PointLight(p.glow, 3.4, 15);
   glow.position.set(0, 2.0, 2.0);
   g.add(glow);
 

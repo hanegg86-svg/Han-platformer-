@@ -90,6 +90,7 @@ let bossPoisonMesh = null;
 let bossShieldMesh = null;
 let bossTeslaBeams = [];
 let enemyProjectiles = [];
+let impactRings = [];
 let lightningStrikes = [];
 let electricWaves = [];
 let boss = null;
@@ -103,6 +104,7 @@ function clearWorld() {
   diagonalMeteors = []; meteorBlasts = []; crystals = [];
   bossBubbles = []; bossLavaMesh = null; bossPoisonMesh = null; bossShieldMesh = null; bossTeslaBeams = [];
   enemyProjectiles = [];
+  impactRings = [];
   boss = null;
   lightningFlashEl.classList.add('hidden');
 }
@@ -263,13 +265,38 @@ function addCoins3D(spots, respawnable = false) {
 // ============================================================
 // 7 Handcrafted Themed 3D Enemies & Enemy Projectile System
 // ============================================================
+function spawnImpactRing3D(x, y, colorHex = 0xfde047, startR = 0.25, endR = 2.4, dur = 0.36, tiltX = 0) {
+  const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(startR, 0.085, 8, 24), mat);
+  ring.position.set(x, y, 0.15);
+  ring.rotation.x = tiltX;
+  worldGroup.add(ring);
+  impactRings.push({ mesh: ring, mat, age: 0, dur, startR, endR });
+}
+
+function enhanceEnemyVividness(group) {
+  group.traverse((obj) => {
+    if (obj.isMesh && obj.material && obj.material.isMeshStandardMaterial) {
+      const m = obj.material;
+      const hsl = {};
+      m.color.getHSL(hsl);
+      m.color.setHSL(hsl.h, Math.min(1.0, hsl.s * 1.3), Math.max(0.08, Math.min(0.84, hsl.l * 0.94)));
+      if (m.emissiveIntensity < 0.22 && hsl.s > 0.2) {
+        m.emissive.copy(m.color);
+        m.emissiveIntensity = 0.22;
+      }
+      m.roughness = Math.max(0.16, (m.roughness || 0.4) * 0.8);
+    }
+  });
+}
+
 function spawnEnemyProjectile3D(x, y, vx, vy, kind = 'fireball', gravity = 0) {
   const g = new THREE.Group();
   let r = 0.38;
   if (kind === 'fireball') {
     const outer = new THREE.Mesh(
       new THREE.SphereGeometry(0.42, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 0.95, roughness: 0.2 })
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 1.35, roughness: 0.12 })
     );
     const core = new THREE.Mesh(
       new THREE.SphereGeometry(0.22, 8, 8),
@@ -280,21 +307,21 @@ function spawnEnemyProjectile3D(x, y, vx, vy, kind = 'fireball', gravity = 0) {
   } else if (kind === 'solar_arc') {
     const orb = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.36, 1),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf97316, emissiveIntensity: 0.9, roughness: 0.15 })
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf97316, emissiveIntensity: 1.35, roughness: 0.12 })
     );
     g.add(orb);
     r = 0.36;
   } else if (kind === 'chill_breath') {
     const mist = new THREE.Mesh(
       new THREE.SphereGeometry(0.38, 10, 10),
-      new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0xa855f7, emissiveIntensity: 0.85, transparent: true, opacity: 0.78 })
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0xa855f7, emissiveIntensity: 1.3, transparent: true, opacity: 0.88 })
     );
     g.add(mist);
     r = 0.38;
   } else if (kind === 'spark_orb') {
     const sp = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.32, 0),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x38bdf8, emissiveIntensity: 1.0, roughness: 0.1 })
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x38bdf8, emissiveIntensity: 1.45, roughness: 0.08 })
     );
     g.add(sp);
     r = 0.32;
@@ -581,6 +608,7 @@ function createThemedEnemy3D(kind) {
     parts.legs = legsGrp; parts.webLine = webLine;
   }
 
+  enhanceEnemyVividness(g);
   return { group: g, parts };
 }
 
@@ -610,7 +638,7 @@ function promoteEnemyToCaptain(e) {
   aura.position.y = 0.25;
   const keyGem = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.32, 0),
-    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.0, roughness: 0.15, metalness: 0.4 })
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.45, roughness: 0.085, metalness: 0.4 })
   );
   keyGem.position.y = 2.15;
   e.mesh.add(aura, keyGem);
@@ -1985,7 +2013,10 @@ function enterBossPhase2() {
   AudioFX.bossSlam();
   addShake(0.45, 0.45);
   vibrateGamepad(280, 0.7, 1.0);
-  spawnParticles3D(boss.x, boss.y + 1.8, 45, [0xf43f5e, 0xfde047, 0xe879f9, 0x38bdf8, 0xffffff], 4, 13, 0.95);
+  spawnParticles3D(boss.x, boss.y + 1.8, 56, [0xf43f5e, 0xfde047, 0xe879f9, 0x38bdf8, 0xffffff], 4.5, 14, 1.0);
+  spawnImpactRing3D(boss.x, boss.y + 1.6, 0xf43f5e, 0.5, 6.2, 0.55, 0);
+  spawnImpactRing3D(boss.x, boss.y + 1.6, 0xfde047, 0.3, 4.8, 0.45, Math.PI / 2);
+  STATE.lightningFlash = Math.max(STATE.lightningFlash, 0.45);
 
   const p2Tips = {
     MUSHROOM: '☠️ ร่าง 2! ราชาเห็ดปล่อยควันพิษรอบตัว — หลบควันพิษ รอจังหวะบอสเหนื่อยแล้วค่อยโจมตี!',

@@ -163,7 +163,8 @@ function doDash() {
   }
   player.squashX = 1.32; player.squashY = 0.78;
   AudioFX.dash();
-  spawnParticles3D(player.x, player.y + 0.6, 14, inAir ? [0x38bdf8, 0xfde047, 0xffffff] : [0xf97316, 0xfde047, 0xffffff], 2, 7, 0.45);
+  spawnParticles3D(player.x, player.y + 0.6, 20, inAir ? [0x38bdf8, 0xfde047, 0xffffff] : [0xff5500, 0xfde047, 0xffffff], 2.5, 8.5, 0.5);
+  spawnImpactRing3D(player.x, player.y + 0.65, inAir ? 0x38bdf8 : 0xff6b00, 0.25, 1.9, 0.26, 0);
 }
 
 function handleEnemyDefeated(e) {
@@ -177,7 +178,10 @@ function handleEnemyDefeated(e) {
     if (player.hp < player.maxHp) player.hp += 1;
     AudioFX.portal();
     vibrateGamepad(150, 0.5, 0.7);
-    spawnParticles3D(e.x, e.y + 1.0, 32, [0xfde047, 0xf59e0b, 0xffffff, 0x38bdf8], 3.5, 10, 0.8);
+    spawnParticles3D(e.x, e.y + 1.0, 44, [0xfde047, 0xff9100, 0xffffff, 0x00e5ff], 4.2, 12, 0.85);
+    spawnImpactRing3D(e.x, e.y + 0.9, 0xfde047, 0.35, 3.8, 0.44, 0);
+    spawnImpactRing3D(e.x, e.y + 0.9, 0xffffff, 0.25, 2.9, 0.34, Math.PI / 2);
+    STATE.lightningFlash = Math.max(STATE.lightningFlash, 0.26);
     if (STATE.keysCollected >= STATE.keysRequired && STATE.crystalsCollected >= STATE.crystalsRequired) {
       if (portal && portal.locked) {
         portal.locked = false;
@@ -192,6 +196,7 @@ function handleEnemyDefeated(e) {
   } else {
     addScoreAndCoins(220);
     STATE.starEnergy = Math.min(100, STATE.starEnergy + 20);
+    spawnImpactRing3D(e.x, e.y + 0.7, 0xfde047, 0.22, 1.9, 0.28, 0);
   }
   updateHUD();
 }
@@ -265,7 +270,10 @@ function doStarThrow() {
 function detonateBomb3D(bx, by, radius, dmg) {
   AudioFX.explode();
   addShake(0.28, 0.25); vibrateGamepad(140, 0.45, 0.7);
-  spawnParticles3D(bx, by, 26, [0xf97316, 0xfde047, 0xef4444, 0xffffff], 3.5, 10.5, 0.65);
+  spawnParticles3D(bx, by, 38, [0xff5500, 0xfde047, 0xff1744, 0xffffff], 4.2, 12.5, 0.72);
+  spawnImpactRing3D(bx, by, 0xff6b00, 0.35, radius * 1.15, 0.38, 0);
+  spawnImpactRing3D(bx, by, 0xfef08a, 0.25, radius * 0.9, 0.30, Math.PI / 2);
+  STATE.lightningFlash = Math.max(STATE.lightningFlash, 0.22);
   for (const e of enemies) {
     if (!e.alive) continue;
     const dx = e.x - bx, dy = (e.y + 0.55) - by;
@@ -899,6 +907,17 @@ function update(dt) {
     }
     pr.life -= dt;
     pr.mesh.position.set(pr.x, pr.y, 0);
+    // Vivid continuous projectile trails!
+    if (Math.random() < 0.75) {
+      const tCols = pr.kind === 'bomb'
+        ? [0xff6b00, 0xfef08a, 0xff1744]
+        : (pr.kind === 'leaf'
+            ? [0x00ff66, 0xbef264, 0xffffff]
+            : (pr.kind === 'needle'
+                ? [0x00e5ff, 0xffffff, 0xff2a5f]
+                : [0xfde047, 0xff6b00, 0xffffff]));
+      spawnParticles3D(pr.x, pr.y, 1, tCols, 0.4, 2.2, 0.24);
+    }
 
     let hit = false;
     // Bomb detonates on ground impact too
@@ -1300,9 +1319,37 @@ function update(dt) {
       }
       remove = true;
     }
+    if (!remove && Math.random() < 0.55) {
+      const eCols = ep.kind === 'fireball' ? [0xff5500, 0xfef08a]
+        : (ep.kind === 'solar_arc' ? [0xfacc15, 0xff6b00]
+        : (ep.kind === 'chill_breath' ? [0x67e8f9, 0xc084fc]
+        : (ep.kind === 'spark_orb' ? [0xfef08a, 0x00e5ff]
+        : [0xc084fc, 0xf5f3ff])));
+      spawnParticles3D(ep.x, ep.y, 1, eCols, 0.3, 1.8, 0.22);
+    }
     if (remove) {
       worldGroup.remove(ep.mesh);
       enemyProjectiles.splice(i, 1);
+    }
+  }
+
+  // Dash / Burst continuous vivid speed-trail behind hero!
+  if ((player.dashTimer > 0 || player.burstTimer > 0) && Math.random() < 0.85) {
+    const dCols = player.burstTimer > 0 ? [0xfde047, 0xff2a85, 0x00e5ff, 0xffffff] : [0xff6b00, 0xfde047, 0x38bdf8];
+    spawnParticles3D(player.x - player.facing * 0.4, player.y + 0.65, 2, dCols, 0.8, 3.5, 0.28);
+  }
+
+  // Expanding 3D Impact Shockwave Rings update
+  for (let i = impactRings.length - 1; i >= 0; i--) {
+    const ir = impactRings[i];
+    ir.age += dt;
+    const t = Math.min(1, ir.age / ir.dur);
+    const curScale = (ir.startR + (ir.endR - ir.startR) * (1 - Math.pow(1 - t, 2))) / Math.max(0.05, ir.startR);
+    ir.mesh.scale.set(curScale, curScale, curScale);
+    ir.mat.opacity = Math.max(0, 0.92 * (1 - t));
+    if (ir.age >= ir.dur) {
+      worldGroup.remove(ir.mesh);
+      impactRings.splice(i, 1);
     }
   }
 
