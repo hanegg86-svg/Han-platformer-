@@ -638,7 +638,7 @@ const heroIceMesh = new THREE.Mesh(
 heroIceMesh.visible = false;
 scene.add(heroIceMesh);
 
-// --- Articulated Hero Animation Controller ---
+// --- Articulated Hero Animation Controller (Trailer-Faithful Expressive Motion) ---
 function animateHero3D(dt) {
   const ud = heroMesh.userData || {};
   const t = STATE.time;
@@ -646,9 +646,10 @@ function animateHero3D(dt) {
   const running = player.onGround && spd > 0.65 && isPlayableMode();
   const airborne = !player.onGround && isPlayableMode();
   const dashing = (player.dashTimer || 0) > 0;
+  const attacking = (player.atkAnimTimer || 0) > 0;
 
-  if ((player.atkAnimTimer || 0) > 0) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
-  if (running) player.runCycle = (player.runCycle || 0) + dt * Math.min(20, 8 + spd * 1.15);
+  if (attacking) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
+  if (running) player.runCycle = (player.runCycle || 0) + dt * Math.min(20, 9 + spd * 1.15);
 
   // Natural periodic eye blink (~every 3.2s)
   if (ud.eyes && ud.eyes.length) {
@@ -657,55 +658,71 @@ function animateHero3D(dt) {
     ud.eyes.forEach(e => { e.scale.y += (blinkScaleY - e.scale.y) * Math.min(1, dt * 28); });
   }
 
-  // Body Pivot: idle breathing, run bounce, forward lean & attack recoil
+  // Expressive Mouth State: cheerful open 'D' mouth when jumping up, dashing, or attacking!
+  if (ud.mouthSmile && ud.mouthOpen) {
+    const excited = dashing || attacking || (airborne && player.vy > 1.5);
+    ud.mouthOpen.visible = excited;
+    ud.mouthSmile.visible = !excited;
+  }
+
+  // Body Pivot: lively idle breath, bouncy run, directional lean
   if (ud.bodyPivot) {
-    let targetBob = Math.sin(t * 4.2) * 0.045;
+    const fDir = player.facing || 1;
+    let targetBob = Math.sin(t * 4.5) * 0.04;
     let targetLean = 0;
     if (dashing) {
       targetBob = 0.06;
-      targetLean = -0.32;
+      targetLean = -fDir * 0.28;
     } else if (running) {
-      targetBob = Math.abs(Math.sin(player.runCycle)) * 0.13;
-      targetLean = -Math.min(0.18, spd * 0.015);
+      targetBob = Math.abs(Math.sin(player.runCycle)) * 0.12;
+      targetLean = -fDir * Math.min(0.16, spd * 0.013);
     } else if (airborne) {
       targetBob = 0.04;
-      targetLean = Math.max(-0.22, Math.min(0.18, -player.vy * 0.014));
+      targetLean = -fDir * Math.max(-0.14, Math.min(0.16, player.vy * 0.012));
     }
-    if ((player.atkAnimTimer || 0) > 0) targetLean -= 0.14;
+    if (attacking) targetLean -= fDir * 0.12;
     ud.bodyPivot.position.y += (targetBob - ud.bodyPivot.position.y) * Math.min(1, dt * 16);
     ud.bodyPivot.rotation.z += (targetLean - ud.bodyPivot.rotation.z) * Math.min(1, dt * 14);
   }
 
-  // Articulated Arms & Legs (Run Swing / Jump Pose / Dash / Attack Thrust)
+  // Subtle organic flame breath on Fire's seamless body
+  if (ud.flameBody) {
+    const pulse = Math.sin(t * 9.5) * 0.03;
+    ud.flameBody.scale.set(1.0 - pulse * 0.5, 1.0 + pulse, 1.0);
+  }
+
+  // Articulated Cute Arms & Legs (Mascot Idle / Bouncy Run / Cheerful Jump / Dash / Attack)
   if (ud.armL && ud.armR && ud.legL && ud.legR) {
-    let lArmX = 0, rArmX = 0, lArmZ = 0.18, rArmZ = -0.18;
+    let lArmX = 0, rArmX = 0, lArmZ = 0.42, rArmZ = -0.42;
     let lLegX = 0, rLegX = 0;
 
     if (dashing) {
-      lArmX = 0.95; rArmX = 0.95; lArmZ = 0.45; rArmZ = -0.45;
-      lLegX = 0.65; rLegX = -0.35;
+      lArmX = 0.85; rArmX = 0.85; lArmZ = 0.65; rArmZ = -0.65;
+      lLegX = 0.58; rLegX = -0.35;
     } else if (airborne) {
-      const upFactor = player.vy > 0 ? -1.1 : -0.65;
+      const upFactor = player.vy > 0 ? -0.85 : -0.45;
       lArmX = upFactor; rArmX = upFactor;
-      lArmZ = 0.55; rArmZ = -0.55;
-      lLegX = player.vy > 0 ? -0.45 : 0.35;
-      rLegX = player.vy > 0 ? 0.40 : -0.25;
+      lArmZ = 1.15; rArmZ = -1.15;
+      lLegX = player.vy > 0 ? -0.42 : 0.32;
+      rLegX = player.vy > 0 ? 0.38 : -0.24;
     } else if (running) {
       const sw = Math.sin(player.runCycle);
-      lLegX = sw * 0.78;
-      rLegX = -sw * 0.78;
-      lArmX = -sw * 0.68;
-      rArmX = sw * 0.68;
-      lArmZ = 0.24; rArmZ = -0.24;
+      lLegX = sw * 0.72;
+      rLegX = -sw * 0.72;
+      lArmX = -sw * 0.62;
+      rArmX = sw * 0.62;
+      lArmZ = 0.50; rArmZ = -0.50;
     } else {
-      lArmX = Math.sin(t * 3.5) * 0.08;
-      rArmX = -Math.sin(t * 3.5) * 0.08;
+      lArmZ = 0.42 + Math.sin(t * 4.5) * 0.06;
+      rArmZ = -0.42 - Math.sin(t * 4.5) * 0.06;
     }
 
-    // Attack arm thrust override
-    if ((player.atkAnimTimer || 0) > 0) {
-      rArmX = -1.35;
-      rArmZ = -0.1;
+    if (attacking) {
+      if ((player.facing || 1) >= 0) {
+        rArmX = -1.15; rArmZ = -0.35;
+      } else {
+        lArmX = -1.15; lArmZ = 0.35;
+      }
     }
 
     const lerpRate = Math.min(1, dt * 18);
@@ -719,36 +736,33 @@ function animateHero3D(dt) {
 
   // Secondary Character-Specific Animations
   if (ud.star) {
-    ud.star.rotation.y += dt * 3.6;
-    ud.star.position.y = 2.15 + Math.sin(t * 6) * 0.14;
-  }
-  if (ud.tips) {
-    ud.tips.forEach((tip, i) => {
-      tip.scale.y = 1 + Math.sin(t * 16 + i * 1.25) * 0.17;
-      tip.scale.x = 1 - Math.sin(t * 16 + i * 1.25) * 0.07;
-    });
+    const baseY = ud.starBaseY || 2.20;
+    ud.star.position.y = baseY + Math.sin(t * 5.2) * 0.12;
+    ud.star.position.x = Math.sin(t * 2.6) * 0.07;
+    ud.star.rotation.y = Math.sin(t * 2.2) * 0.42;
+    ud.star.rotation.z = Math.sin(t * 3.8) * 0.14;
   }
   if (ud.spark) {
-    const spScale = 0.85 + Math.sin(t * 26) * 0.32;
+    const spScale = 0.85 + Math.sin(t * 22) * 0.25;
     ud.spark.scale.setScalar(spScale);
-    ud.spark.rotation.z += dt * 9;
+    ud.spark.rotation.z += dt * 7.5;
   }
   if (ud.leafBody) {
     ud.leafBody.rotation.z = Math.sin(t * 5) * 0.055;
   }
   if (ud.sprout) {
-    ud.sprout.rotation.z = Math.sin(t * 7.5) * 0.16;
+    ud.sprout.rotation.z = Math.sin(t * 6.5) * 0.18 - (player.vx || 0) * 0.018;
   }
   if (ud.spike) {
     ud.spike.scale.y = 1 + Math.sin(t * 10) * 0.04;
   }
   if (ud.glint) {
-    ud.glint.rotation.y += dt * 5;
-    ud.glint.rotation.z += dt * 4;
-    ud.glint.scale.setScalar(0.65 + Math.max(0, Math.sin(t * 5.5)) * 0.65);
+    const gScale = 0.72 + Math.sin(t * 14) * 0.35;
+    ud.glint.scale.setScalar(gScale);
+    ud.glint.rotation.z += dt * 6;
   }
   if (ud.auraRing) {
-    ud.auraRing.rotation.z += dt * 2.2;
+    ud.auraRing.rotation.z += dt * 1.4;
   }
 }
 
@@ -921,7 +935,7 @@ function update(dt) {
 
   // Sync 3D Hero Mesh
   heroMesh.position.set(player.x, player.y, 0);
-  const targetRotY = player.facing === 1 ? 0.35 : Math.PI - 0.35;
+  const targetRotY = player.facing === 1 ? 0.32 : -0.32;
   heroMesh.rotation.y += (targetRotY - heroMesh.rotation.y) * Math.min(1, dt * 16);
   heroMesh.scale.set(player.squashX, player.squashY, player.squashX);
   heroMesh.visible = !(player.invulnTimer > 0 && Math.floor(STATE.time * 16) % 2 === 0);
