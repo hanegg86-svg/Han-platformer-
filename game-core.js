@@ -1,5 +1,6 @@
 // ============================================================
 // Fire & Star Adventure Space — Module 3: Core Loop, Combat, Shop & UI
+// Upgraded: Articulated Limb Animation (Run/Jump/Dash/Attack/Blink)
 // ============================================================
 'use strict';
 
@@ -66,6 +67,7 @@ function startNewGame(startAt = 'STAGE1') {
   player.maxHp = diff.maxHp;
   player.hp = player.maxHp;
   player.invulnTimer = 0; player.trappedBubble = 0; player.frozenHits = 0;
+  player.atkAnimTimer = 0; player.runCycle = 0;
   overlayTitle.classList.add('hidden');
   overlayGameOver.classList.add('hidden');
   overlayVictory.classList.add('hidden');
@@ -90,7 +92,6 @@ function triggerGameOver() {
   const btnRetryS1 = document.getElementById('btn-retry-stage1');
 
   if (STATE.lives <= 0) {
-    // Out of all lives (or Hardcore 1-life death) -> Must restart from World 1-1!
     if (btnRetryEl) btnRetryEl.classList.add('hidden');
     if (cpNote) {
       cpNote.className = 'text-rose-300 text-xs font-extrabold mb-4';
@@ -143,13 +144,11 @@ function respawnFromCheckpoint() {
     setupBossStage(cp.bossTheme);
     return;
   }
-  // Respawn directly at mid-stage checkpoint (or start of current stage) without restarting from Stage 1!
   STATE.mode = cp.mode || 'PLAY_STAGE1';
   player.x = cp.active ? cp.x : 0;
   player.y = cp.active ? cp.y : 2.0;
   heroMesh.visible = true;
-  // Clear active hazards near player
-  [lavaRocks, icicles, shockwaves, electricWaves, diagonalMeteors, meteorBlasts].forEach(arr => {
+  [lavaRocks, icicles, shockwaves, electricWaves, diagonalMeteors, meteorBlasts, enemyProjectiles].forEach(arr => {
     while (arr.length) {
       const it = arr.pop();
       if (it && it.mesh) worldGroup.remove(it.mesh);
@@ -273,7 +272,7 @@ function doDash() {
 function handleEnemyDefeated(e) {
   e.alive = false;
   e.mesh.visible = false;
-  player.airDashLeft = 1; // Combat reward: hitting/defeating enemy resets Air-Dash!
+  player.airDashLeft = 1;
   if (e.isCaptain) {
     STATE.keysCollected += 1;
     addScoreAndCoins(350);
@@ -307,6 +306,7 @@ function handleEnemyDefeated(e) {
 function doStarThrow() {
   if (!isPlayableMode() || player.starCooldown > 0) return;
   AudioFX.init();
+  player.atkAnimTimer = 0.22;
   if (player.trappedBubble > 0) {
     player.starCooldown = 0.16;
     player.trappedBubble -= 1;
@@ -335,7 +335,6 @@ function doStarThrow() {
       superStar: false, pierce: false, mesh
     });
   } else if (ch.id === 'leafy') {
-    // Twin rapid spinning razor leaves with slight wave
     [-0.9, 0.9].forEach((vyOff, idx) => {
       const mesh = createLeafProjectileMesh(1.0);
       mesh.position.set(player.x + player.facing * 0.7, player.y + 0.88 + idx * 0.12, 0);
@@ -358,7 +357,7 @@ function doStarThrow() {
       superStar: false, pierce: true, hitIds: new Set(), mesh
     });
   } else {
-    const mesh = createStarMesh(0.36, 0xfde047);
+    const mesh = createStarMesh(0.36, 0xfde047, true);
     mesh.position.set(player.x + player.facing * 0.8, player.y + 0.85, 0);
     worldGroup.add(mesh);
     projectiles.push({
@@ -447,13 +446,13 @@ function doStarlightBurst() {
   const ch = getCurrentChar();
   STATE.starEnergy = 0;
   player.burstTimer = 0.7;
+  player.atkAnimTimer = 0.35;
   player.invulnTimer = Math.max(player.invulnTimer, 1.0);
   AudioFX.burst();
   addShake(0.35, 0.35); vibrateGamepad(220, 0.6, 0.9);
   spawnParticles3D(player.x, player.y + 0.8, 30, [0xfde047, 0xf472b6, 0x38bdf8, 0xffffff], 4, 11, 0.75);
 
   if (ch.id === 'bomby') {
-    // Mega Bomb Volley
     [9.5, 13.5, 17.5].forEach((vxMag, idx) => {
       const mesh = createBombProjectileMesh(1.45);
       mesh.position.set(player.x, player.y + 1.2, 0);
@@ -466,7 +465,6 @@ function doStarlightBurst() {
       });
     });
   } else if (ch.id === 'leafy') {
-    // 7-Leaf Razor Storm
     for (let i = -3; i <= 3; i++) {
       const mesh = createLeafProjectileMesh(1.45);
       mesh.position.set(player.x, player.y + 0.9, 0);
@@ -479,7 +477,6 @@ function doStarlightBurst() {
       });
     }
   } else if (ch.id === 'needle') {
-    // 5-Needle Supersonic Piercing Barrage
     for (let i = -2; i <= 2; i++) {
       const mesh = createNeedleProjectileMesh(player.facing, 1.35);
       mesh.position.set(player.x + player.facing * 0.6, player.y + 0.9 + i * 0.25, 0);
@@ -493,7 +490,7 @@ function doStarlightBurst() {
     }
   } else {
     for (let i = -1; i <= 1; i++) {
-      const mesh = createStarMesh(0.65, 0xf472b6);
+      const mesh = createStarMesh(0.65, 0xf472b6, true);
       mesh.position.set(player.x, player.y + 0.85, 0);
       worldGroup.add(mesh);
       projectiles.push({ kind: 'star', x: player.x, y: player.y + 0.85, vx: player.facing * 20, vy: i * 3.0, r: 0.75, dmg: 4, life: 1.35, superStar: true, pierce: false, mesh });
@@ -627,7 +624,6 @@ function updateHUD() {
   }
 }
 
-
 const heroBubbleMesh = new THREE.Mesh(
   new THREE.SphereGeometry(1.15, 20, 16),
   new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 0.45, roughness: 0.05, transparent: true, opacity: 0.48 })
@@ -641,6 +637,120 @@ const heroIceMesh = new THREE.Mesh(
 );
 heroIceMesh.visible = false;
 scene.add(heroIceMesh);
+
+// --- Articulated Hero Animation Controller ---
+function animateHero3D(dt) {
+  const ud = heroMesh.userData || {};
+  const t = STATE.time;
+  const spd = Math.abs(player.vx || 0);
+  const running = player.onGround && spd > 0.65 && isPlayableMode();
+  const airborne = !player.onGround && isPlayableMode();
+  const dashing = (player.dashTimer || 0) > 0;
+
+  if ((player.atkAnimTimer || 0) > 0) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
+  if (running) player.runCycle = (player.runCycle || 0) + dt * Math.min(20, 8 + spd * 1.15);
+
+  // Natural periodic eye blink (~every 3.2s)
+  if (ud.eyes && ud.eyes.length) {
+    const blinkCycle = t % 3.2;
+    const blinkScaleY = (blinkCycle > 3.08) ? 0.14 : 1.0;
+    ud.eyes.forEach(e => { e.scale.y += (blinkScaleY - e.scale.y) * Math.min(1, dt * 28); });
+  }
+
+  // Body Pivot: idle breathing, run bounce, forward lean & attack recoil
+  if (ud.bodyPivot) {
+    let targetBob = Math.sin(t * 4.2) * 0.045;
+    let targetLean = 0;
+    if (dashing) {
+      targetBob = 0.06;
+      targetLean = -0.32;
+    } else if (running) {
+      targetBob = Math.abs(Math.sin(player.runCycle)) * 0.13;
+      targetLean = -Math.min(0.18, spd * 0.015);
+    } else if (airborne) {
+      targetBob = 0.04;
+      targetLean = Math.max(-0.22, Math.min(0.18, -player.vy * 0.014));
+    }
+    if ((player.atkAnimTimer || 0) > 0) targetLean -= 0.14;
+    ud.bodyPivot.position.y += (targetBob - ud.bodyPivot.position.y) * Math.min(1, dt * 16);
+    ud.bodyPivot.rotation.z += (targetLean - ud.bodyPivot.rotation.z) * Math.min(1, dt * 14);
+  }
+
+  // Articulated Arms & Legs (Run Swing / Jump Pose / Dash / Attack Thrust)
+  if (ud.armL && ud.armR && ud.legL && ud.legR) {
+    let lArmX = 0, rArmX = 0, lArmZ = 0.18, rArmZ = -0.18;
+    let lLegX = 0, rLegX = 0;
+
+    if (dashing) {
+      lArmX = 0.95; rArmX = 0.95; lArmZ = 0.45; rArmZ = -0.45;
+      lLegX = 0.65; rLegX = -0.35;
+    } else if (airborne) {
+      const upFactor = player.vy > 0 ? -1.1 : -0.65;
+      lArmX = upFactor; rArmX = upFactor;
+      lArmZ = 0.55; rArmZ = -0.55;
+      lLegX = player.vy > 0 ? -0.45 : 0.35;
+      rLegX = player.vy > 0 ? 0.40 : -0.25;
+    } else if (running) {
+      const sw = Math.sin(player.runCycle);
+      lLegX = sw * 0.78;
+      rLegX = -sw * 0.78;
+      lArmX = -sw * 0.68;
+      rArmX = sw * 0.68;
+      lArmZ = 0.24; rArmZ = -0.24;
+    } else {
+      lArmX = Math.sin(t * 3.5) * 0.08;
+      rArmX = -Math.sin(t * 3.5) * 0.08;
+    }
+
+    // Attack arm thrust override
+    if ((player.atkAnimTimer || 0) > 0) {
+      rArmX = -1.35;
+      rArmZ = -0.1;
+    }
+
+    const lerpRate = Math.min(1, dt * 18);
+    ud.armL.rotation.x += (lArmX - ud.armL.rotation.x) * lerpRate;
+    ud.armR.rotation.x += (rArmX - ud.armR.rotation.x) * lerpRate;
+    ud.armL.rotation.z += (lArmZ - ud.armL.rotation.z) * lerpRate;
+    ud.armR.rotation.z += (rArmZ - ud.armR.rotation.z) * lerpRate;
+    ud.legL.rotation.x += (lLegX - ud.legL.rotation.x) * lerpRate;
+    ud.legR.rotation.x += (rLegX - ud.legR.rotation.x) * lerpRate;
+  }
+
+  // Secondary Character-Specific Animations
+  if (ud.star) {
+    ud.star.rotation.y += dt * 3.6;
+    ud.star.position.y = 2.15 + Math.sin(t * 6) * 0.14;
+  }
+  if (ud.tips) {
+    ud.tips.forEach((tip, i) => {
+      tip.scale.y = 1 + Math.sin(t * 16 + i * 1.25) * 0.17;
+      tip.scale.x = 1 - Math.sin(t * 16 + i * 1.25) * 0.07;
+    });
+  }
+  if (ud.spark) {
+    const spScale = 0.85 + Math.sin(t * 26) * 0.32;
+    ud.spark.scale.setScalar(spScale);
+    ud.spark.rotation.z += dt * 9;
+  }
+  if (ud.leafBody) {
+    ud.leafBody.rotation.z = Math.sin(t * 5) * 0.055;
+  }
+  if (ud.sprout) {
+    ud.sprout.rotation.z = Math.sin(t * 7.5) * 0.16;
+  }
+  if (ud.spike) {
+    ud.spike.scale.y = 1 + Math.sin(t * 10) * 0.04;
+  }
+  if (ud.glint) {
+    ud.glint.rotation.y += dt * 5;
+    ud.glint.rotation.z += dt * 4;
+    ud.glint.scale.setScalar(0.65 + Math.max(0, Math.sin(t * 5.5)) * 0.65);
+  }
+  if (ud.auraRing) {
+    ud.auraRing.rotation.z += dt * 2.2;
+  }
+}
 
 // --- Main Update Loop ---
 function update(dt) {
@@ -668,25 +778,8 @@ function update(dt) {
   // Pause game simulation while Shop modal is open
   if (!overlayShop.classList.contains('hidden')) return;
 
-  // Hero idle animation (per character)
-  const ud = heroMesh.userData;
-  if (ud.star) {
-    ud.star.rotation.y += dt * 3.5;
-    ud.star.position.y = 1.96 + Math.sin(STATE.time * 6) * 0.14;
-  }
-  if (ud.tips) {
-    ud.tips.forEach((tip, i) => { tip.scale.y = 1 + Math.sin(STATE.time * 16 + i * 1.4) * 0.16; });
-  }
-  if (ud.spark) {
-    const spScale = 0.85 + Math.sin(STATE.time * 24) * 0.3;
-    ud.spark.scale.setScalar(spScale);
-  }
-  if (ud.leafBody) {
-    ud.leafBody.rotation.z = Math.sin(STATE.time * 5) * 0.06;
-  }
-  if (ud.spike) {
-    ud.spike.scale.y = 1 + Math.sin(STATE.time * 10) * 0.05;
-  }
+  // Articulated 3D Hero Animation (Run, Jump, Dash, Attack, Blink & Secondary Motion)
+  animateHero3D(dt);
 
   // Portal Warp
   if (STATE.mode === 'PORTAL_WARP') {
@@ -767,12 +860,10 @@ function update(dt) {
 
   if (player.shieldTipCd > 0) player.shieldTipCd -= dt;
   if (player.trappedBubble > 0) {
-    // Floating inside Water Boss bubble — gently rises until shot open!
     player.vx *= Math.pow(0.05, dt);
     player.vy = 2.1 + Math.sin(STATE.time * 5) * 0.4;
     if (player.y > 7.5) player.vy = -0.5;
   } else if (player.frozenHits > 0) {
-    // Frozen solid in Ice Boss blizzard — mash Jump to shatter!
     player.vx = 0;
     player.vy -= gravity * dt;
   } else if (player.dashTimer > 0) {
@@ -783,7 +874,6 @@ function update(dt) {
     const accel = (isIce && player.onGround) ? 5.0 : (player.onGround ? 22 : 16);
     if (dir !== 0) {
       player.facing = dir;
-      // Slippery ice skid sparks when reversing direction fast
       if (isIce && player.onGround && Math.sign(player.vx) !== 0 && Math.sign(player.vx) !== dir && Math.abs(player.vx) > 3.2 && Math.random() < 0.45) {
         spawnParticles3D(player.x, player.y + 0.1, 2, [0xe0f2fe, 0x7dd3fc, 0xffffff], 1, 3.2, 0.25);
       }
@@ -1023,7 +1113,6 @@ function update(dt) {
     }
     pr.life -= dt;
     pr.mesh.position.set(pr.x, pr.y, 0);
-    // Vivid continuous projectile trails!
     if (Math.random() < 0.75) {
       const tCols = pr.kind === 'bomb'
         ? [0xff6b00, 0xfef08a, 0xff1744]
@@ -1036,7 +1125,6 @@ function update(dt) {
     }
 
     let hit = false;
-    // Bomb detonates on ground impact too
     if (pr.kind === 'bomb' && pr.y <= 0.35) {
       detonateBomb3D(pr.x, 0.45, pr.splashRadius || 3.1, pr.dmg);
       hit = true;
@@ -1074,7 +1162,6 @@ function update(dt) {
         }
       }
     }
-    // Hit Poison Mushrooms, Leaping Fish & Snow Rollers with projectiles!
     if (!hit) {
       for (const pm of poisonMushrooms) {
         if (!pm.alive) continue;
@@ -1120,7 +1207,6 @@ function update(dt) {
         }
       }
     }
-    // Smash diagonal space meteors mid-air!
     if (!hit && isSpaceWorld) {
       for (let k = diagonalMeteors.length - 1; k >= 0; k--) {
         const dm = diagonalMeteors[k];
@@ -1134,7 +1220,6 @@ function update(dt) {
         }
       }
     }
-    // Smash falling icicles!
     if (!hit && isIce) {
       for (let k = icicles.length - 1; k >= 0; k--) {
         const ic = icicles[k];
@@ -1153,7 +1238,6 @@ function update(dt) {
         }
       }
     }
-    // Smash falling lava rocks!
     if (!hit && isFire) {
       for (let k = lavaRocks.length - 1; k >= 0; k--) {
         const lr = lavaRocks[k];
@@ -1203,7 +1287,6 @@ function update(dt) {
     }
 
     if (e.kind === 'angry_shroom') {
-      // Charges aggressively when spotting the player!
       const charging = distP < 8.0 && Math.abs(player.y - e.y) < 3.2;
       if (charging) {
         e.facing = dxP >= 0 ? 1 : -1;
@@ -1224,7 +1307,6 @@ function update(dt) {
       e.y = bY; e.mesh.position.set(e.x, bY + Math.abs(Math.sin(STATE.time * stepFreq + e.x)) * (charging ? 0.22 : 0.12), 0);
 
     } else if (e.kind === 'shell_turtle') {
-      // Patrols upright, then retracts & spins at high speed when close or hit!
       if (e.aiState !== 'SHELL_SPIN' && distP < 6.0 && Math.abs(player.y - e.y) < 2.8) {
         e.aiState = 'SHELL_SPIN';
         e.vx = (dxP >= 0 ? 1 : -1) * 9.2;
@@ -1248,7 +1330,6 @@ function update(dt) {
       }
 
     } else if (e.kind === 'fire_dragon') {
-      // Spiky back (cannot stomp!) + periodically stops to breathe a glowing fireball
       e.shootTimer -= dt;
       if (e.shootTimer <= 0.45 && distP < 13.5) {
         e.facing = dxP >= 0 ? 1 : -1;
@@ -1275,7 +1356,6 @@ function update(dt) {
       e.y = bY; e.mesh.position.set(e.x, bY + Math.abs(Math.sin(STATE.time * 5 + e.x)) * 0.08, 0);
 
     } else if (e.kind === 'chill_ghost') {
-      // Boo / Shy-Stalker AI: stalks when player looks away, freezes & fades when looked at!
       const playerLookingAtGhost = (player.facing > 0 && e.x > player.x) || (player.facing < 0 && e.x < player.x);
       e.facing = dxP >= 0 ? 1 : -1;
       e.mesh.rotation.y = e.facing > 0 ? 0 : Math.PI;
@@ -1303,7 +1383,6 @@ function update(dt) {
       e.mesh.position.set(e.x, hoverY, 0);
 
     } else if (e.kind === 'sock_spider') {
-      // Leaping Hopper + Spark burst on landing!
       e.aiTimer -= dt;
       if (e.y <= bY + 0.01 && e.aiTimer <= 0 && distP < 13) {
         e.vy = 11.2;
@@ -1332,7 +1411,6 @@ function update(dt) {
       e.mesh.position.set(e.x, e.y, 0);
 
     } else if (e.kind === 'sun_flower') {
-      // Stationary Solar Flower: spins glowing petals & lobs 2 parabolic fire arcs!
       if (p.petals) p.petals.rotation.z += dt * 2.2;
       if (p.head) p.head.rotation.z = Math.sin(STATE.time * 3.5 + e.x) * 0.12;
       e.shootTimer -= dt;
@@ -1347,7 +1425,6 @@ function update(dt) {
       e.y = bY; e.mesh.position.set(e.x, bY, 0);
 
     } else if (e.kind === 'web_spider') {
-      // Hanging Purple Spider: drops swiftly on silk web when player nears, fires plasma web, then reels back up!
       if (e.aiState === 'PATROL') {
         e.y = e.baseY + Math.sin(STATE.time * 3 + e.x) * 0.22;
         if (distP < 6.8) {
@@ -1393,7 +1470,6 @@ function update(dt) {
         handleEnemyDefeated(e);
       } else if (isStomp) {
         if (e.spiky) {
-          // Spiky Fire Dragon hurts if stomped directly!
           player.vy = 9.5;
           damagePlayer(1);
           showTip('⚠️ มังกรเต่าหนามมีหนามบนหลัง! ห้ามเหยียบ ให้ยิงโจมตีหรือพุ่งไฟใส่แทน', 2.8);
@@ -1449,7 +1525,7 @@ function update(dt) {
     }
   }
 
-  // Dash / Burst continuous vivid speed-trail behind hero!
+  // Dash / Burst continuous vivid speed-trail behind hero
   if ((player.dashTimer > 0 || player.burstTimer > 0) && Math.random() < 0.85) {
     const dCols = player.burstTimer > 0 ? [0xfde047, 0xff2a85, 0x00e5ff, 0xffffff] : [0xff6b00, 0xfde047, 0x38bdf8];
     spawnParticles3D(player.x - player.facing * 0.4, player.y + 0.65, 2, dCols, 0.8, 3.5, 0.28);
@@ -1609,7 +1685,6 @@ function update(dt) {
       ic.y += ic.vy * dt;
       ic.mesh.position.set(ic.x, ic.y, 0);
       ic.mesh.rotation.y += dt * 5;
-      // Hit player
       if (Math.abs(player.x - ic.x) < 0.75 && Math.abs((player.y + 0.7) - ic.y) < 1.05) {
         damagePlayer(1);
         AudioFX.iceShatter();
@@ -1617,7 +1692,6 @@ function update(dt) {
         worldGroup.remove(ic.mesh); icicles.splice(i, 1);
         continue;
       }
-      // Shatter on ground
       if (ic.y <= 0.6) {
         AudioFX.iceShatter();
         spawnParticles3D(ic.x, 0.4, 14, [0xe0f2fe, 0x7dd3fc, 0xffffff], 2, 7.2, 0.45);
@@ -1910,7 +1984,6 @@ function initIntroTrailer() {
   }, 3000);
 }
 
-
 // ============================================================
 // Nintendo Switch Pro Controller (Bluetooth) — HTML5 Gamepad API
 // ============================================================
@@ -2002,7 +2075,6 @@ function pollGamepad() {
   const btn = (idx) => !!(gp.buttons && gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.45));
   const ax0 = (gp.axes && gp.axes.length > 0) ? gp.axes[0] : 0;
 
-  // Movement: Left Analog Stick or D-Pad (Left=14, Right=15)
   const wantLeft = ax0 < -0.26 || btn(14);
   const wantRight = ax0 > 0.26 || btn(15);
   gpState.left = wantLeft;
@@ -2010,9 +2082,6 @@ function pollGamepad() {
   if (elLeft) flashBtn(elLeft, keys.left || gpState.left);
   if (elRight) flashBtn(elRight, keys.right || gpState.right);
 
-  // Nintendo Switch Pro Controller Mapping (Standard W3C Gamepad API):
-  // B (0) or A (1) = Jump | Y (2) or X (3) = Attack | R (5) or ZR (7) = Dash
-  // L (4) or ZL (6) = Starlight Burst | Plus (9) = Start/Skip/Respawn | Minus (8) = Shop
   const jumpNow = btn(0) || btn(1);
   const atkNow = btn(2) || btn(3);
   const dashNow = btn(5) || btn(7);
@@ -2020,7 +2089,6 @@ function pollGamepad() {
   const plusNow = btn(9);
   const minusNow = btn(8);
 
-  // Skip Intro Trailer with +, B, or A
   if (overlayIntro && !overlayIntro.classList.contains('hidden')) {
     if ((plusNow && !gpState.prevPlus) || (jumpNow && !gpState.prevJump)) {
       closeIntroTrailer(false);
@@ -2031,13 +2099,11 @@ function pollGamepad() {
     return;
   }
 
-  // Toggle Shop with Minus (-)
   if (minusNow && !gpState.prevMinus) {
     if (overlayShop.classList.contains('hidden')) openShop();
     else closeShop();
   }
 
-  // Start / Respawn / Replay with Plus (+)
   if (plusNow && !gpState.prevPlus) {
     if (!overlayShop.classList.contains('hidden')) {
       closeShop();
@@ -2050,7 +2116,6 @@ function pollGamepad() {
     }
   }
 
-  // Gameplay actions when playable & Shop closed
   if (isPlayableMode() && overlayShop.classList.contains('hidden')) {
     if (jumpNow && !gpState.prevJump) {
       if (elJump) flashBtn(elJump, true);
@@ -2092,7 +2157,7 @@ function pollGamepad() {
 window.onload = () => {
   handleResize();
   renderDifficultyUI();
-setupStage1(false);
+  setupStage1(false);
   STATE.mode = 'TITLE';
   updateAttackButtonLabel();
   updateHUD();

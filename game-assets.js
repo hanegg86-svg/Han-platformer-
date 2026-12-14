@@ -1,5 +1,6 @@
 // ============================================================
 // Fire & Star Adventure Space — Module 1: Audio, Assets & 3D Models
+// Upgraded: Cel-Shading (Toon), Inverted-Hull Outlines, PMREM Studio Env & Articulated Heroes
 // ============================================================
 'use strict';
 
@@ -310,7 +311,7 @@ function showStageIntro(tag, title, sub, borderCls) {
   }, 2650);
 }
 
-// --- Three.js Setup (Crisp ACES Filmic Tone Mapping + Procedural Textures) ---
+// --- Three.js Setup (Crisp ACES Filmic Tone Mapping + Procedural Studio Env + Cel Shading) ---
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0x93c5fd, 0.011);
 
@@ -322,10 +323,149 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.36;
+renderer.toneMappingExposure = 1.32;
 renderer.outputEncoding = THREE.sRGBEncoding;
 threeRoot.appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+
+// Procedural Studio PMREM Environment Map (gives realistic specular reflections on metal/chrome!)
+(function buildStudioEnv() {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x1e293b);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(20, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.BackSide })
+    );
+    envScene.add(dome);
+    [
+      [0, 14, 10, 14, 6, 0xfffbeb],
+      [-14, 6, 6, 8, 8, 0x7dd3fc],
+      [14, 5, -8, 9, 7, 0xfde047],
+      [0, -12, 0, 18, 18, 0x1e1b4b]
+    ].forEach(([px, py, pz, sw, sh, col]) => {
+      const panel = new THREE.Mesh(
+        new THREE.PlaneGeometry(sw, sh),
+        new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })
+      );
+      panel.position.set(px, py, pz);
+      panel.lookAt(0, 0, 0);
+      envScene.add(panel);
+    });
+    const rt = pmrem.fromScene(envScene, 0.04);
+    scene.environment = rt.texture;
+    pmrem.dispose();
+  } catch (_) {}
+})();
+
+// Crisp 3-Band Cel-Shading Gradient Map (Nintendo Switch / Anime style)
+const toonGradientMap = (() => {
+  const data = new Uint8Array([
+    105, 105, 105, 255,
+    188, 188, 188, 255,
+    255, 255, 255, 255
+  ]);
+  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+function makeToonMat(color, opts = {}) {
+  return new THREE.MeshToonMaterial({
+    color,
+    gradientMap: toonGradientMap,
+    emissive: opts.emissive !== undefined ? opts.emissive : color,
+    emissiveIntensity: opts.emissiveIntensity !== undefined ? opts.emissiveIntensity : 0.14,
+    transparent: !!opts.transparent,
+    opacity: opts.opacity !== undefined ? opts.opacity : 1.0
+  });
+}
+
+// Inverted-Hull Outline (crisp ink silhouette around meshes)
+function addOutlineMesh(mesh, scaleFactor = 1.08, outlineColor = 0x140a1f) {
+  const outMat = new THREE.MeshBasicMaterial({ color: outlineColor, side: THREE.BackSide });
+  const outline = new THREE.Mesh(mesh.geometry, outMat);
+  outline.scale.setScalar(scaleFactor);
+  outline.userData.isOutline = true;
+  mesh.add(outline);
+  return outline;
+}
+
+// Custom GLSL Fresnel Rim-Light Shader (luminous cartoon edge highlight)
+function createFresnelRimMaterial(colorHex, power = 2.4, opacity = 0.62) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uPower: { value: power },
+      uOpacity: { value: opacity }
+    },
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uPower;
+      uniform float uOpacity;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      void main() {
+        float fresnel = pow(1.0 - max(dot(normalize(vNormal), normalize(vViewDir)), 0.0), uPower);
+        gl_FragColor = vec4(uColor, fresnel * uOpacity);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+}
+
+// Rounded Capsule-style Limb Builder (compatible with Three.js r128)
+function createCapsuleLimb(radius, length, mat, outlineColor = 0x140a1f) {
+  const g = new THREE.Group();
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.92, length, 10), mat);
+  cyl.position.y = -length * 0.5;
+  addOutlineMesh(cyl, 1.15, outlineColor);
+  const topCap = new THREE.Mesh(new THREE.SphereGeometry(radius, 10, 8), mat);
+  const botCap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.96, 10, 8), mat);
+  botCap.position.y = -length;
+  addOutlineMesh(botCap, 1.14, outlineColor);
+  g.add(cyl, topCap, botCap);
+  return g;
+}
+
+// Expressive Cartoon Eye with Dual Specular Highlights
+function createCartoonEye(radius = 0.095, irisColor = 0x160904) {
+  const g = new THREE.Group();
+  const eye = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 12, 12),
+    new THREE.MeshBasicMaterial({ color: irisColor })
+  );
+  eye.scale.set(0.88, 1.18, 0.72);
+  const shineMain = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 0.36, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  shineMain.position.set(radius * 0.25, radius * 0.38, radius * 0.62);
+  const shineSub = new THREE.Mesh(
+    new THREE.SphereGeometry(radius * 0.16, 6, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
+  );
+  shineSub.position.set(-radius * 0.22, -radius * 0.28, radius * 0.65);
+  g.add(eye, shineMain, shineSub);
+  return g;
+}
 
 function makeCanvasTex(w, h, drawFn, rx = 1, ry = 1) {
   const c = document.createElement('canvas');
@@ -342,7 +482,7 @@ function makeCanvasTex(w, h, drawFn, rx = 1, ry = 1) {
   return tex;
 }
 
-// 4 Procedural Sky Textures
+// 6 Procedural Sky Textures
 const skyTextures = {
   MUSHROOM: makeCanvasTex(512, 512, (g, w, h) => {
     const grd = g.createLinearGradient(0, 0, 0, h);
@@ -351,7 +491,6 @@ const skyTextures = {
     grd.addColorStop(0.76, '#67e8f9');
     grd.addColorStop(1.0, '#fef08a');
     g.fillStyle = grd; g.fillRect(0, 0, w, h);
-    // Vibrant Rainbow Arc
     ['rgba(244,63,94,0.22)', 'rgba(251,146,60,0.22)', 'rgba(250,204,21,0.22)', 'rgba(52,211,153,0.22)', 'rgba(168,85,247,0.22)'].forEach((col, i) => {
       g.strokeStyle = col; g.lineWidth = 14;
       g.beginPath(); g.arc(w * 0.5, h * 0.92, 230 - i * 14, Math.PI, 0); g.stroke();
@@ -404,7 +543,6 @@ const skyTextures = {
     grad.addColorStop(0.72, '#38bdf8');
     grad.addColorStop(1, '#e0f2fe');
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
-    // Vivid Neon Aurora Ribbons (Emerald + Hot Pink + Cyan)
     const aur1 = g.createLinearGradient(0, h * 0.08, w, h * 0.34);
     aur1.addColorStop(0, 'rgba(52,211,153,0.0)');
     aur1.addColorStop(0.28, 'rgba(52,211,153,0.52)');
@@ -426,14 +564,12 @@ const skyTextures = {
     grad.addColorStop(0.72, '#4c1d95');
     grad.addColorStop(1.0, '#0f172a');
     g.fillStyle = grad; g.fillRect(0, 0, w, h);
-    // Vivid Nebula Clouds (Magenta + Cyan)
     const neb1 = g.createRadialGradient(w * 0.25, h * 0.35, 10, w * 0.25, h * 0.35, 190);
     neb1.addColorStop(0, 'rgba(232,121,249,0.45)'); neb1.addColorStop(1, 'rgba(232,121,249,0)');
     g.fillStyle = neb1; g.fillRect(0, 0, w, h);
     const neb2 = g.createRadialGradient(w * 0.78, h * 0.58, 10, w * 0.78, h * 0.58, 210);
     neb2.addColorStop(0, 'rgba(56,189,248,0.42)'); neb2.addColorStop(1, 'rgba(56,189,248,0)');
     g.fillStyle = neb2; g.fillRect(0, 0, w, h);
-    // Dense Cosmic Starfield
     for (let i = 0; i < 120; i++) {
       g.fillStyle = i % 4 === 0 ? '#fde047' : (i % 3 === 0 ? '#67e8f9' : '#ffffff');
       const r = (i % 5 === 0) ? 2.4 : 1.3;
@@ -487,7 +623,7 @@ const texMush = makeCanvasTex(256, 128, (g, w, h) => {
 });
 
 const texAqua = makeCanvasTex(256, 128, (g, w, h) => {
-  const grd = g.createLinearGradient(0, 0, w, h);
+  const grd = g.createLinearGradient(0, 0, 0, h);
   grd.addColorStop(0, '#67e8f9'); grd.addColorStop(0.5, '#0ea5e9'); grd.addColorStop(1, '#0284c7');
   g.fillStyle = grd; g.fillRect(0, 0, w, h);
   g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 3;
@@ -509,13 +645,13 @@ const texVolt = makeCanvasTex(256, 128, (g, w, h) => {
   g.strokeRect(4, 4, w - 8, h - 8);
   g.fillStyle = '#facc15'; g.fillRect(0, 0, w, 10);
 });
+
 const texIce = makeCanvasTex(256, 128, (g, w, h) => {
   const grad = g.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, '#e0f2fe');
   grad.addColorStop(0.35, '#7dd3fc');
   grad.addColorStop(1, '#0284c7');
   g.fillStyle = grad; g.fillRect(0, 0, w, h);
-  // Specular crystal streaks
   g.fillStyle = 'rgba(255,255,255,0.45)';
   for (let i = 0; i < 6; i++) {
     g.beginPath();
@@ -525,6 +661,7 @@ const texIce = makeCanvasTex(256, 128, (g, w, h) => {
   }
   g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, 8);
 });
+
 const texSpace = makeCanvasTex(256, 128, (g, w, h) => {
   const grad = g.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, '#312e81');
@@ -550,7 +687,6 @@ function handleResize() {
   camera.aspect = aspect;
 
   if (aspect < 1.15) {
-    // Zoom out smoothly on portrait/narrow screens so players see a wide side-scroll view & full boss arena
     camera.fov = Math.min(54, 40 + (1.15 - aspect) * 20);
     portraitZoom = Math.min(1.85, Math.max(1.0, 1.02 / Math.max(0.45, aspect)));
     portraitYOffset = (portraitZoom - 1.0) * 3.4;
@@ -588,7 +724,7 @@ const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
 // --- 3D Object Builders ---
-function createStarMesh(radius = 0.42, color = 0xfde047) {
+function createStarMesh(radius = 0.42, color = 0xfde047, withOutline = false) {
   const shape = new THREE.Shape();
   const inner = radius * 0.48;
   for (let i = 0; i < 10; i++) {
@@ -600,63 +736,151 @@ function createStarMesh(radius = 0.42, color = 0xfde047) {
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.16, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 2 });
   geo.center();
-  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.2 }));
+  const mesh = new THREE.Mesh(
+    geo,
+    makeToonMat(color, { emissive: color, emissiveIntensity: 0.42 })
+  );
+  if (withOutline) addOutlineMesh(mesh, 1.12, 0x451a03);
+  return mesh;
 }
 
+// ============================================================
+// Upgraded Cel-Shaded Articulated 3D Heroes (Option 1)
+// ============================================================
 function createFlameHero3D() {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.SphereGeometry(0.68, 20, 18),
-    new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.35, roughness: 0.28 })
-  );
-  body.scale.set(0.95, 1.05, 0.85);
-  body.position.y = 0.68;
-  body.castShadow = true;
-  group.add(body);
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
 
-  const tipMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xf97316, emissiveIntensity: 0.45, roughness: 0.25 });
+  // Sculpted Teardrop Flame Body (LatheGeometry for smooth organic cartoon silhouette)
+  const flamePts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.46, 0.06),
+    new THREE.Vector2(0.68, 0.34),
+    new THREE.Vector2(0.70, 0.68),
+    new THREE.Vector2(0.56, 1.02),
+    new THREE.Vector2(0.30, 1.24),
+    new THREE.Vector2(0.0, 1.36)
+  ];
+  const bodyMat = makeToonMat(0xff6b00, { emissive: 0xea580c, emissiveIntensity: 0.32 });
+  const body = new THREE.Mesh(new THREE.LatheGeometry(flamePts, 24), bodyMat);
+  body.scale.set(1.0, 1.0, 0.88);
+  body.position.y = 0.24;
+  body.castShadow = true;
+  addOutlineMesh(body, 1.075, 0x2a0a02);
+  bodyPivot.add(body);
+
+  // Luminous Fresnel Flame Rim Shell
+  const rimMesh = new THREE.Mesh(
+    new THREE.LatheGeometry(flamePts, 20),
+    createFresnelRimMaterial(0xfef08a, 2.2, 0.72)
+  );
+  rimMesh.scale.set(1.05, 1.04, 0.94);
+  rimMesh.position.y = 0.23;
+  bodyPivot.add(rimMesh);
+
+  // 5-Tip Dynamic Flame Hair Crown
+  const tipMat = makeToonMat(0xff922b, { emissive: 0xf97316, emissiveIntensity: 0.42 });
   const tips = [];
-  [[-0.36, 1.24, 0.22, 0.46, 0.28], [0, 1.38, 0.26, 0.56, 0], [0.36, 1.24, 0.22, 0.46, -0.28]].forEach(([tx, ty, tr, th, rz]) => {
+  [
+    [-0.44, 1.26, 0.19, 0.48, 0.45, 0.04],
+    [-0.22, 1.46, 0.22, 0.56, 0.22, 0.02],
+    [0.0,   1.56, 0.26, 0.68, 0.0,  0.0],
+    [0.24,  1.44, 0.21, 0.54, -0.24, 0.02],
+    [0.44,  1.24, 0.18, 0.46, -0.46, 0.04]
+  ].forEach(([tx, ty, tr, th, rz, tz]) => {
     const cone = new THREE.Mesh(new THREE.ConeGeometry(tr, th, 10), tipMat);
-    cone.position.set(tx, ty, 0); cone.rotation.z = rz;
-    group.add(cone); tips.push(cone);
+    cone.position.set(tx, ty, tz);
+    cone.rotation.z = rz;
+    addOutlineMesh(cone, 1.11, 0x2a0a02);
+    bodyPivot.add(cone);
+    tips.push(cone);
   });
 
+  // Glowing Inner Yellow Face Core + Rosy Cheeks
   const face = new THREE.Mesh(
-    new THREE.SphereGeometry(0.45, 16, 14),
-    new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xfacc15, emissiveIntensity: 0.45, roughness: 0.35 })
+    new THREE.SphereGeometry(0.47, 18, 16),
+    makeToonMat(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: 0.48 })
   );
-  face.position.set(0.18, 0.64, 0.28); face.scale.set(0.9, 0.9, 0.6);
-  group.add(face);
+  face.position.set(0.16, 0.78, 0.30);
+  face.scale.set(0.92, 0.90, 0.58);
+  bodyPivot.add(face);
 
-  const aura = new THREE.Mesh(new THREE.SphereGeometry(0.84, 16, 14), new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.22 }));
-  aura.scale.set(0.96, 1.12, 0.88); aura.position.y = 0.74;
-  group.add(aura);
+  const cheekMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.75 });
+  const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), cheekMat);
+  const cheekR = cheekL.clone();
+  cheekL.scale.set(1.2, 0.7, 0.4); cheekR.scale.set(1.2, 0.7, 0.4);
+  cheekL.position.set(-0.08, 0.73, 0.55); cheekR.position.set(0.42, 0.73, 0.52);
+  bodyPivot.add(cheekL, cheekR);
 
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x230d04, roughness: 0.08 });
-  const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), eyeMat);
-  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 12), eyeMat);
-  eyeL.position.set(0.03, 0.73, 0.55); eyeR.position.set(0.33, 0.73, 0.53);
-  const shL = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), shineMat);
-  const shR = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), shineMat);
-  shL.position.set(0.06, 0.77, 0.62); shR.position.set(0.36, 0.77, 0.60);
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 16, Math.PI), eyeMat);
-  smile.position.set(0.18, 0.61, 0.56); smile.rotation.z = Math.PI;
-  group.add(eyeL, eyeR, shL, shR, smile);
+  // Expressive Cartoon Eyes + Cheerful Smile
+  const eyeL = createCartoonEye(0.105, 0x230d04);
+  const eyeR = createCartoonEye(0.105, 0x230d04);
+  eyeL.position.set(0.02, 0.87, 0.54);
+  eyeR.position.set(0.32, 0.87, 0.52);
+  const smile = new THREE.Mesh(
+    new THREE.TorusGeometry(0.12, 0.026, 8, 16, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x230d04 })
+  );
+  smile.position.set(0.17, 0.74, 0.56);
+  smile.rotation.z = Math.PI;
+  bodyPivot.add(eyeL, eyeR, smile);
 
-  const star = createStarMesh(0.35, 0xfde047);
-  star.position.set(0, 1.96, 0);
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.025, 8, 24), new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.55 }));
+  // Articulated Fiery Arms with Golden Cuffs & Gloves
+  const armMat = makeToonMat(0xff7b00, { emissive: 0xea580c, emissiveIntensity: 0.25 });
+  const gloveMat = makeToonMat(0xfef08a, { emissive: 0xfacc15, emissiveIntensity: 0.35 });
+  const armL = new THREE.Group();
+  armL.position.set(-0.62, 0.86, 0.06);
+  const aLMesh = createCapsuleLimb(0.10, 0.28, armMat, 0x2a0a02);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), gloveMat);
+  handL.position.y = -0.34;
+  addOutlineMesh(handL, 1.14, 0x2a0a02);
+  armL.add(aLMesh, handL);
+
+  const armR = new THREE.Group();
+  armR.position.set(0.62, 0.86, 0.06);
+  const aRMesh = createCapsuleLimb(0.10, 0.28, armMat, 0x2a0a02);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), gloveMat);
+  handR.position.y = -0.34;
+  addOutlineMesh(handR, 1.14, 0x2a0a02);
+  armR.add(aRMesh, handR);
+  bodyPivot.add(armL, armR);
+
+  // Articulated Boots / Legs
+  const bootMat = makeToonMat(0x7c2d12, { emissive: 0x431407, emissiveIntensity: 0.15 });
+  const cuffMat = makeToonMat(0xfacc15, { emissive: 0xd97706, emissiveIntensity: 0.25 });
+  const legL = new THREE.Group(); legL.position.set(-0.24, 0.34, 0);
+  const legR = new THREE.Group(); legR.position.set(0.24, 0.34, 0);
+  [legL, legR].forEach((leg) => {
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.09, 10), cuffMat);
+    cuff.position.y = -0.06;
+    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), bootMat);
+    foot.scale.set(1.25, 0.82, 1.1);
+    foot.position.set(0.06, -0.22, 0);
+    addOutlineMesh(foot, 1.14, 0x1a0702);
+    leg.add(cuff, foot);
+  });
+  bodyPivot.add(legL, legR);
+
+  // Orbiting Outlined 3D Star Companion
+  const star = createStarMesh(0.36, 0xfde047, true);
+  star.position.set(0, 2.15, 0);
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.48, 0.03, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.65 })
+  );
   halo.rotation.x = Math.PI / 2;
   star.add(halo);
-  group.add(star);
+  bodyPivot.add(star);
 
   const light = new THREE.PointLight(0xff9233, 2.3, 12);
-  light.position.set(0, 1.0, 1.4);
+  light.position.set(0, 1.05, 1.5);
   group.add(light);
 
-  group.userData = { star, tips, light, charId: 'fire' };
+  group.userData = {
+    bodyPivot, armL, armR, legL, legR, eyes: [eyeL, eyeR],
+    star, tips, rimMesh, light, charId: 'fire'
+  };
   return group;
 }
 
@@ -794,183 +1018,377 @@ function addScoreAndCoins(pts) {
 
 function createBombyHero3D() {
   const group = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
+
+  // Polished Cel-Shaded Bomb Sphere + Cartoon Specular Patch
   const body = new THREE.Mesh(
-    new THREE.SphereGeometry(0.72, 22, 18),
-    new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.42, metalness: 0.25 })
+    new THREE.SphereGeometry(0.72, 24, 20),
+    makeToonMat(0x334155, { emissive: 0x0f172a, emissiveIntensity: 0.2 })
   );
-  body.position.y = 0.78;
+  body.position.y = 0.86;
   body.castShadow = true;
-  group.add(body);
+  addOutlineMesh(body, 1.07, 0x05070d);
+  bodyPivot.add(body);
 
+  const glossPatch = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 12, 10),
+    new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.45 })
+  );
+  glossPatch.scale.set(1.25, 0.72, 0.35);
+  glossPatch.position.set(-0.34, 1.18, 0.56);
+  glossPatch.rotation.z = 0.55;
+  bodyPivot.add(glossPatch);
+
+  // Fresnel Rim Shell
+  const rimMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.76, 18, 16),
+    createFresnelRimMaterial(0xfacc15, 2.6, 0.52)
+  );
+  rimMesh.position.y = 0.86;
+  bodyPivot.add(rimMesh);
+
+  // Metallic Collar Cap with Studio EnvMap Reflection + Brass Rivets
+  const capGroup = new THREE.Group();
+  capGroup.position.set(-0.36, 1.46, 0);
+  capGroup.rotation.z = 0.52;
   const cap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.18, 0.22, 0.24, 12),
-    new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.35, metalness: 0.4 })
+    new THREE.CylinderGeometry(0.21, 0.26, 0.26, 14),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.2, metalness: 0.82 })
   );
-  cap.position.set(-0.34, 1.38, 0);
-  cap.rotation.z = 0.55;
-  group.add(cap);
+  addOutlineMesh(cap, 1.12, 0x05070d);
+  const capRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.24, 0.035, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.8 })
+  );
+  capRing.rotation.x = Math.PI / 2;
+  capRing.position.y = -0.06;
+  capGroup.add(cap, capRing);
+  bodyPivot.add(capGroup);
 
+  // Curved Braided Fuse (TubeGeometry) + Multi-Layer Crackling Spark Star
+  const fuseCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.44, 1.56, 0),
+    new THREE.Vector3(-0.68, 1.92, 0.05),
+    new THREE.Vector3(-0.96, 1.72, 0)
+  );
   const fuse = new THREE.Mesh(
-    new THREE.TorusGeometry(0.26, 0.05, 8, 16, Math.PI * 0.9),
-    new THREE.MeshStandardMaterial({ color: 0xc2a878, roughness: 0.85 })
+    new THREE.TubeGeometry(fuseCurve, 14, 0.052, 8, false),
+    makeToonMat(0xd6b888, { emissive: 0x78350f, emissiveIntensity: 0.12 })
   );
-  fuse.position.set(-0.62, 1.56, 0);
-  fuse.rotation.z = 0.25;
-  group.add(fuse);
+  addOutlineMesh(fuse, 1.22, 0x1c1008);
+  bodyPivot.add(fuse);
 
-  const spark = new THREE.Mesh(
-    new THREE.SphereGeometry(0.13, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xfde047 })
+  const spark = new THREE.Group();
+  spark.position.set(-0.98, 1.72, 0);
+  const sparkCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.15, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffffff })
   );
-  spark.position.set(-0.86, 1.66, 0);
+  const sparkMid = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.23, 0),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })
+  );
+  sparkMid.rotation.y = Math.PI / 4;
   const sparkOuter = new THREE.Mesh(
-    new THREE.SphereGeometry(0.21, 10, 10),
-    new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.55 })
+    new THREE.SphereGeometry(0.30, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xff5500, transparent: true, opacity: 0.45 })
   );
-  spark.add(sparkOuter);
-  group.add(spark);
+  spark.add(sparkCore, sparkMid, sparkOuter);
+  bodyPivot.add(spark);
 
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.1 });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
-  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), eyeMat);
-  eyeL.scale.set(0.85, 1.25, 0.7); eyeR.scale.set(0.85, 1.25, 0.7);
-  eyeL.position.set(0.08, 0.86, 0.65); eyeR.position.set(0.38, 0.86, 0.58);
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.05), eyeMat);
-  mouth.position.set(0.22, 0.64, 0.66);
-  group.add(eyeL, eyeR, mouth);
+  // Expressive Eyes + Brows + Mouth
+  const eyeL = createCartoonEye(0.10, 0x05070d);
+  const eyeR = createCartoonEye(0.10, 0x05070d);
+  eyeL.position.set(0.06, 0.94, 0.67);
+  eyeR.position.set(0.36, 0.94, 0.61);
+  const browMat = new THREE.MeshBasicMaterial({ color: 0x05070d });
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.042, 0.04), browMat);
+  const browR = browL.clone();
+  browL.position.set(0.06, 1.09, 0.67); browL.rotation.z = -0.18;
+  browR.position.set(0.36, 1.09, 0.61); browR.rotation.z = 0.18;
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.045, 0.05), browMat);
+  mouth.position.set(0.21, 0.72, 0.68);
+  bodyPivot.add(eyeL, eyeR, browL, browR, mouth);
 
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
-  [-0.22, 0.22].forEach(lx => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 8), legMat);
-    leg.position.set(lx, 0.12, 0);
-    group.add(leg);
+  // Articulated Arms & Heavy Boots
+  const limbMat = makeToonMat(0x1e293b, { emissive: 0x09090b, emissiveIntensity: 0.1 });
+  const gloveMat = makeToonMat(0xf97316, { emissive: 0xc2410c, emissiveIntensity: 0.25 });
+  const armL = new THREE.Group(); armL.position.set(-0.70, 0.84, 0.05);
+  armL.add(createCapsuleLimb(0.095, 0.30, limbMat, 0x05070d));
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), gloveMat);
+  handL.position.y = -0.35; addOutlineMesh(handL, 1.14, 0x05070d); armL.add(handL);
+
+  const armR = new THREE.Group(); armR.position.set(0.70, 0.84, 0.05);
+  armR.add(createCapsuleLimb(0.095, 0.30, limbMat, 0x05070d));
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 10), gloveMat);
+  handR.position.y = -0.35; addOutlineMesh(handR, 1.14, 0x05070d); armR.add(handR);
+  bodyPivot.add(armL, armR);
+
+  const bootMat = makeToonMat(0x475569, { emissive: 0x1e293b, emissiveIntensity: 0.15 });
+  const legL = new THREE.Group(); legL.position.set(-0.25, 0.30, 0);
+  const legR = new THREE.Group(); legR.position.set(0.25, 0.30, 0);
+  [legL, legR].forEach((leg) => {
+    const stem = createCapsuleLimb(0.085, 0.16, limbMat, 0x05070d);
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.165, 10, 10), bootMat);
+    boot.scale.set(1.3, 0.8, 1.1); boot.position.set(0.06, -0.20, 0);
+    addOutlineMesh(boot, 1.14, 0x05070d);
+    leg.add(stem, boot);
   });
+  bodyPivot.add(legL, legR);
 
-  const light = new THREE.PointLight(0xf97316, 1.8, 10);
-  light.position.set(-0.5, 1.4, 1.4);
+  const light = new THREE.PointLight(0xf97316, 1.9, 10);
+  light.position.set(-0.5, 1.45, 1.4);
   group.add(light);
 
-  group.userData = { spark, light, charId: 'bomby' };
+  group.userData = {
+    bodyPivot, armL, armR, legL, legR, eyes: [eyeL, eyeR],
+    spark, rimMesh, light, charId: 'bomby'
+  };
   return group;
 }
 
 function createLeafyHero3D() {
   const group = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
+
   const leafShape = new THREE.Shape();
   leafShape.moveTo(0, -0.78);
-  leafShape.bezierCurveTo(0.68, -0.35, 0.66, 0.42, 0, 0.86);
-  leafShape.bezierCurveTo(-0.66, 0.42, -0.68, -0.35, 0, -0.78);
-  const leafGeo = new THREE.ExtrudeGeometry(leafShape, { depth: 0.24, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.05, bevelSegments: 3 });
+  leafShape.bezierCurveTo(0.70, -0.34, 0.68, 0.44, 0, 0.88);
+  leafShape.bezierCurveTo(-0.68, 0.44, -0.70, -0.34, 0, -0.78);
+  const leafGeo = new THREE.ExtrudeGeometry(leafShape, {
+    depth: 0.26, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 4
+  });
   leafGeo.center();
-  const leafBody = new THREE.Mesh(
+
+  const leafBody = new THREE.Group();
+  leafBody.position.y = 1.04;
+  const leafMesh = new THREE.Mesh(
     leafGeo,
-    new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x15803d, emissiveIntensity: 0.22, roughness: 0.35 })
+    makeToonMat(0x22c55e, { emissive: 0x15803d, emissiveIntensity: 0.22 })
   );
-  leafBody.position.y = 0.92;
-  leafBody.castShadow = true;
-  group.add(leafBody);
+  leafMesh.castShadow = true;
+  addOutlineMesh(leafMesh, 1.075, 0x052e16);
+  leafBody.add(leafMesh);
 
-  const vein = new THREE.Mesh(
-    new THREE.BoxGeometry(0.06, 1.25, 0.06),
-    new THREE.MeshStandardMaterial({ color: 0xbef264, emissive: 0x84cc16, emissiveIntensity: 0.3 })
+  // Fresnel Emerald Rim Shell
+  const rimMesh = new THREE.Mesh(
+    leafGeo,
+    createFresnelRimMaterial(0xbef264, 2.3, 0.65)
   );
-  vein.position.set(0, 0.92, 0.19);
-  group.add(vein);
+  rimMesh.scale.set(1.06, 1.05, 1.12);
+  leafBody.add(rimMesh);
 
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
-  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), eyeMat);
-  eyeL.scale.set(0.8, 1.35, 0.7); eyeR.scale.set(0.8, 1.35, 0.7);
-  eyeL.position.set(-0.14, 1.0, 0.24); eyeR.position.set(0.18, 1.0, 0.24);
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 16, Math.PI), eyeMat);
-  smile.position.set(0.04, 0.78, 0.24); smile.rotation.z = Math.PI + 0.15;
-  group.add(eyeL, eyeR, smile);
-
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
-  [-0.18, 0.18].forEach(lx => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.24, 8), legMat);
-    leg.position.set(lx, 0.12, 0);
-    group.add(leg);
+  // Raised Midrib + Diagonal Leaf Veins
+  const veinMat = makeToonMat(0xbef264, { emissive: 0x84cc16, emissiveIntensity: 0.32 });
+  const vein = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.28, 0.06), veinMat);
+  vein.position.set(0, 0.0, 0.20);
+  leafBody.add(vein);
+  [[-0.20, 0.22, 0.65], [0.20, 0.22, -0.65], [-0.22, -0.18, 0.72], [0.22, -0.18, -0.72]].forEach(([vx, vy, rz]) => {
+    const sv = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.36, 0.04), veinMat);
+    sv.position.set(vx, vy, 0.19);
+    sv.rotation.z = rz;
+    leafBody.add(sv);
   });
 
-  const light = new THREE.PointLight(0x4ade80, 1.9, 10);
-  light.position.set(0, 1.0, 1.4);
+  // Cute Bouncy Sprout Top
+  const sprout = new THREE.Group();
+  sprout.position.set(0, 0.88, 0);
+  const sStem = createCapsuleLimb(0.04, 0.24, veinMat, 0x052e16);
+  sStem.position.y = 0.24;
+  const sBudL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), veinMat);
+  sBudL.scale.set(1.5, 0.65, 0.7); sBudL.position.set(-0.14, 0.28, 0); sBudL.rotation.z = 0.4;
+  const sBudR = sBudL.clone();
+  sBudR.position.set(0.14, 0.28, 0); sBudR.rotation.z = -0.4;
+  addOutlineMesh(sBudL, 1.16, 0x052e16);
+  addOutlineMesh(sBudR, 1.16, 0x052e16);
+  sprout.add(sStem, sBudL, sBudR);
+  leafBody.add(sprout);
+
+  // Expressive Eyes + Blush Cheeks + Smile
+  const eyeL = createCartoonEye(0.095, 0x052e16);
+  const eyeR = createCartoonEye(0.095, 0x052e16);
+  eyeL.position.set(-0.16, 0.10, 0.24);
+  eyeR.position.set(0.18, 0.10, 0.24);
+  const cheekMat = new THREE.MeshBasicMaterial({ color: 0xfda4af, transparent: true, opacity: 0.78 });
+  const cheekL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), cheekMat);
+  const cheekR = cheekL.clone();
+  cheekL.scale.set(1.2, 0.65, 0.4); cheekR.scale.set(1.2, 0.65, 0.4);
+  cheekL.position.set(-0.28, -0.02, 0.24); cheekR.position.set(0.30, -0.02, 0.24);
+  const smile = new THREE.Mesh(
+    new THREE.TorusGeometry(0.13, 0.026, 8, 16, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x052e16 })
+  );
+  smile.position.set(0.02, -0.10, 0.25);
+  smile.rotation.z = Math.PI + 0.12;
+  leafBody.add(eyeL, eyeR, cheekL, cheekR, smile);
+  bodyPivot.add(leafBody);
+
+  // Articulated Arms & Agile Sneakers
+  const limbMat = makeToonMat(0x166534, { emissive: 0x14532d, emissiveIntensity: 0.15 });
+  const armL = new THREE.Group(); armL.position.set(-0.56, 0.96, 0.05);
+  armL.add(createCapsuleLimb(0.075, 0.30, limbMat, 0x052e16));
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), veinMat);
+  handL.position.y = -0.34; addOutlineMesh(handL, 1.15, 0x052e16); armL.add(handL);
+
+  const armR = new THREE.Group(); armR.position.set(0.56, 0.96, 0.05);
+  armR.add(createCapsuleLimb(0.075, 0.30, limbMat, 0x052e16));
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), veinMat);
+  handR.position.y = -0.34; addOutlineMesh(handR, 1.15, 0x052e16); armR.add(handR);
+  bodyPivot.add(armL, armR);
+
+  const shoeMat = makeToonMat(0xfef9c3, { emissive: 0x84cc16, emissiveIntensity: 0.15 });
+  const legL = new THREE.Group(); legL.position.set(-0.20, 0.34, 0);
+  const legR = new THREE.Group(); legR.position.set(0.20, 0.34, 0);
+  [legL, legR].forEach((leg) => {
+    const stem = createCapsuleLimb(0.068, 0.18, limbMat, 0x052e16);
+    const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 8), shoeMat);
+    shoe.scale.set(1.32, 0.78, 1.0); shoe.position.set(0.05, -0.22, 0);
+    addOutlineMesh(shoe, 1.15, 0x052e16);
+    leg.add(stem, shoe);
+  });
+  bodyPivot.add(legL, legR);
+
+  const light = new THREE.PointLight(0x4ade80, 1.95, 10);
+  light.position.set(0, 1.05, 1.4);
   group.add(light);
 
-  group.userData = { leafBody, light, charId: 'leafy' };
+  group.userData = {
+    bodyPivot, armL, armR, legL, legR, eyes: [eyeL, eyeR],
+    leafBody, sprout, rimMesh, light, charId: 'leafy'
+  };
   return group;
 }
 
 function createNeedleHero3D() {
   const group = new THREE.Group();
-  const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.2, roughness: 0.28, metalness: 0.12 });
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
 
-  const baseFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.56, 0.28, 18), redMat);
-  baseFlange.position.y = 0.36; baseFlange.castShadow = true;
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.58, 18), redMat);
-  waist.position.y = 0.78; waist.castShadow = true;
-  const topFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.36, 0.24, 18), redMat);
-  topFlange.position.y = 1.18; topFlange.castShadow = true;
-  group.add(baseFlange, waist, topFlange);
+  const redMat = makeToonMat(0xf43f5e, { emissive: 0x9f1239, emissiveIntensity: 0.24 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.18, metalness: 0.85 });
 
+  const baseFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.58, 0.28, 20), redMat);
+  baseFlange.position.y = 0.44; baseFlange.castShadow = true;
+  addOutlineMesh(baseFlange, 1.08, 0x2b0410);
+
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.60, 20), redMat);
+  waist.position.y = 0.86; waist.castShadow = true;
+  addOutlineMesh(waist, 1.09, 0x2b0410);
+
+  const topFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.38, 0.26, 20), redMat);
+  topFlange.position.y = 1.26; topFlange.castShadow = true;
+  addOutlineMesh(topFlange, 1.08, 0x2b0410);
+
+  // Metallic Gold Trim Rings on Spool
+  const ringTop = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.042, 8, 24), trimMat);
+  ringTop.rotation.x = Math.PI / 2; ringTop.position.y = 1.38;
+  const ringBot = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.042, 8, 24), trimMat);
+  ringBot.rotation.x = Math.PI / 2; ringBot.position.y = 0.32;
+  bodyPivot.add(baseFlange, waist, topFlange, ringTop, ringBot);
+
+  // Chrome-Plated Steel Needle Spike (reflects Studio PMREM Environment!)
   const spike = new THREE.Mesh(
-    new THREE.ConeGeometry(0.14, 0.68, 12),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x64748b, emissiveIntensity: 0.25, roughness: 0.15, metalness: 0.85 })
+    new THREE.ConeGeometry(0.16, 0.78, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x38bdf8, emissiveIntensity: 0.22, roughness: 0.08, metalness: 0.95 })
   );
-  spike.position.y = 1.62;
+  spike.position.y = 1.76;
   spike.castShadow = true;
-  group.add(spike);
+  addOutlineMesh(spike, 1.12, 0x0f172a);
+  bodyPivot.add(spike);
 
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
-  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), eyeMat);
-  eyeL.scale.set(0.8, 1.35, 0.7); eyeR.scale.set(0.8, 1.35, 0.7);
-  eyeL.position.set(-0.12, 0.88, 0.36); eyeR.position.set(0.18, 0.88, 0.36);
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.035, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.3 }));
-  smile.position.set(0.03, 0.66, 0.37); smile.rotation.z = Math.PI;
-  group.add(eyeL, eyeR, smile);
+  // Animated Star Glint at Needle Tip
+  const glint = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.12, 0),
+    new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+  );
+  glint.position.set(0.08, 2.08, 0.12);
+  bodyPivot.add(glint);
 
-  const legMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.7 });
-  [-0.18, 0.18].forEach(lx => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.24, 8), legMat);
-    leg.position.set(lx, 0.12, 0);
-    group.add(leg);
+  // Fresnel Crimson/Cyan Rim
+  const rimMesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.46, 1.05, 16),
+    createFresnelRimMaterial(0x38bdf8, 2.5, 0.55)
+  );
+  rimMesh.position.y = 0.86;
+  bodyPivot.add(rimMesh);
+
+  // Expressive Determined Eyes + Brows + Grin
+  const eyeL = createCartoonEye(0.088, 0x0f172a);
+  const eyeR = createCartoonEye(0.088, 0x0f172a);
+  eyeL.position.set(-0.13, 0.96, 0.39);
+  eyeR.position.set(0.17, 0.96, 0.39);
+  const browMat = new THREE.MeshBasicMaterial({ color: 0x2b0410 });
+  const bL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.038, 0.04), browMat);
+  const bR = bL.clone();
+  bL.position.set(-0.13, 1.09, 0.40); bL.rotation.z = -0.24;
+  bR.position.set(0.17, 1.09, 0.40); bR.rotation.z = 0.24;
+  const smile = new THREE.Mesh(
+    new THREE.TorusGeometry(0.13, 0.032, 8, 16, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x450a0a })
+  );
+  smile.position.set(0.02, 0.74, 0.40);
+  smile.rotation.z = Math.PI;
+  bodyPivot.add(eyeL, eyeR, bL, bR, smile);
+
+  // Articulated Swift Arms & Sporty Boots
+  const limbMat = makeToonMat(0x1e293b, { emissive: 0x0f172a, emissiveIntensity: 0.1 });
+  const gloveMat = makeToonMat(0xf8fafc, { emissive: 0x38bdf8, emissiveIntensity: 0.2 });
+  const armL = new THREE.Group(); armL.position.set(-0.46, 0.96, 0.05);
+  armL.add(createCapsuleLimb(0.075, 0.32, limbMat, 0x0f172a));
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), gloveMat);
+  handL.position.y = -0.36; addOutlineMesh(handL, 1.14, 0x0f172a); armL.add(handL);
+
+  const armR = new THREE.Group(); armR.position.set(0.46, 0.96, 0.05);
+  armR.add(createCapsuleLimb(0.075, 0.32, limbMat, 0x0f172a));
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), gloveMat);
+  handR.position.y = -0.36; addOutlineMesh(handR, 1.14, 0x0f172a); armR.add(handR);
+  bodyPivot.add(armL, armR);
+
+  const bootMat = makeToonMat(0xf43f5e, { emissive: 0x881337, emissiveIntensity: 0.18 });
+  const legL = new THREE.Group(); legL.position.set(-0.21, 0.32, 0);
+  const legR = new THREE.Group(); legR.position.set(0.21, 0.32, 0);
+  [legL, legR].forEach((leg) => {
+    const stem = createCapsuleLimb(0.068, 0.16, limbMat, 0x0f172a);
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 8), bootMat);
+    boot.scale.set(1.35, 0.78, 1.0); boot.position.set(0.06, -0.20, 0);
+    addOutlineMesh(boot, 1.14, 0x2b0410);
+    leg.add(stem, boot);
   });
+  bodyPivot.add(legL, legR);
 
-  const light = new THREE.PointLight(0xf87171, 1.8, 10);
-  light.position.set(0, 1.1, 1.4);
+  const light = new THREE.PointLight(0xf87171, 1.9, 10);
+  light.position.set(0, 1.15, 1.4);
   group.add(light);
 
-  group.userData = { spike, light, charId: 'needle' };
+  group.userData = {
+    bodyPivot, armL, armR, legL, legR, eyes: [eyeL, eyeR],
+    spike, glint, rimMesh, light, charId: 'needle'
+  };
   return group;
 }
 
 function enhanceHeroVividness(group, auraColor) {
-  group.traverse((obj) => {
-    if (obj.isMesh && obj.material && obj.material.isMeshStandardMaterial) {
-      const m = obj.material;
-      const hsl = {};
-      m.color.getHSL(hsl);
-      // Deepen & saturate character colors for vivid arcade pop
-      m.color.setHSL(hsl.h, Math.min(1.0, hsl.s * 1.32), Math.max(0.08, Math.min(0.82, hsl.l * 0.94)));
-      if (m.emissiveIntensity < 0.28 && hsl.s > 0.25) {
-        m.emissive.copy(m.color);
-        m.emissiveIntensity = 0.26;
-      } else if (m.emissiveIntensity >= 0.28) {
-        m.emissiveIntensity = Math.min(1.35, m.emissiveIntensity * 1.28);
-      }
-      m.roughness = Math.max(0.14, (m.roughness || 0.4) * 0.78);
-    }
-  });
+  // Crisp Ground Aura Ring + Soft Contact Shadow Disc for clearer jump depth!
   const auraRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.62, 0.055, 8, 24),
-    new THREE.MeshBasicMaterial({ color: auraColor, transparent: true, opacity: 0.65 })
+    new THREE.TorusGeometry(0.64, 0.055, 8, 28),
+    new THREE.MeshBasicMaterial({ color: auraColor, transparent: true, opacity: 0.72 })
   );
   auraRing.rotation.x = Math.PI / 2;
-  auraRing.position.y = 0.06;
-  const heroLight = new THREE.PointLight(auraColor, 1.5, 6.5);
-  heroLight.position.set(0, 0.9, 1.2);
-  group.add(auraRing, heroLight);
+  auraRing.position.y = 0.05;
+
+  const shadowDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.56, 20),
+    new THREE.MeshBasicMaterial({ color: 0x050714, transparent: true, opacity: 0.36, depthWrite: false })
+  );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.03;
+
+  const heroLight = new THREE.PointLight(auraColor, 1.45, 6.5);
+  heroLight.position.set(0, 0.95, 1.3);
+  group.add(auraRing, shadowDisc, heroLight);
+  group.userData.auraRing = auraRing;
   return group;
 }
 
@@ -985,8 +1403,9 @@ function createBombProjectileMesh(scale = 1) {
   const g = new THREE.Group();
   const b = new THREE.Mesh(
     new THREE.SphereGeometry(0.36 * scale, 14, 12),
-    new THREE.MeshStandardMaterial({ color: 0x09090b, emissive: 0x7f1d1d, emissiveIntensity: 0.45, roughness: 0.18, metalness: 0.6 })
+    makeToonMat(0x18181b, { emissive: 0x7f1d1d, emissiveIntensity: 0.45 })
   );
+  addOutlineMesh(b, 1.12, 0x05070d);
   const band = new THREE.Mesh(
     new THREE.TorusGeometry(0.36 * scale, 0.055 * scale, 8, 18),
     new THREE.MeshBasicMaterial({ color: 0xff3b30 })
@@ -1015,8 +1434,9 @@ function createLeafProjectileMesh(scale = 1) {
   geo.center();
   const leaf = new THREE.Mesh(
     geo,
-    new THREE.MeshStandardMaterial({ color: 0x00ff66, emissive: 0x16a34a, emissiveIntensity: 1.15, roughness: 0.18 })
+    makeToonMat(0x00ff66, { emissive: 0x16a34a, emissiveIntensity: 0.95 })
   );
+  addOutlineMesh(leaf, 1.12, 0x052e16);
   const halo = new THREE.Mesh(
     new THREE.TorusGeometry(0.36 * scale, 0.045 * scale, 6, 16),
     new THREE.MeshBasicMaterial({ color: 0xbef264, transparent: true, opacity: 0.85 })
@@ -1029,12 +1449,13 @@ function createNeedleProjectileMesh(facing = 1, scale = 1) {
   const g = new THREE.Group();
   const needle = new THREE.Mesh(
     new THREE.ConeGeometry(0.13 * scale, 1.08 * scale, 10),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x00e5ff, emissiveIntensity: 1.2, roughness: 0.08, metalness: 0.9 })
+    new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x00e5ff, emissiveIntensity: 1.0, roughness: 0.08, metalness: 0.92 })
   );
   needle.rotation.z = facing >= 0 ? -Math.PI / 2 : Math.PI / 2;
+  addOutlineMesh(needle, 1.14, 0x0f172a);
   const tail = new THREE.Mesh(
     new THREE.CylinderGeometry(0.14 * scale, 0.14 * scale, 0.22 * scale, 10),
-    new THREE.MeshStandardMaterial({ color: 0xff1744, emissive: 0xff1744, emissiveIntensity: 0.95 })
+    makeToonMat(0xff1744, { emissive: 0xff1744, emissiveIntensity: 0.85 })
   );
   tail.rotation.z = Math.PI / 2;
   tail.position.x = -facing * 0.46 * scale;
@@ -1089,10 +1510,9 @@ function createBoss3D(theme) {
   let baseEmissive = 0x331111;
   let armL = null, armR = null, spinPart = null;
 
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.48, metalness: 0.65, roughness: 0.22 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.42, metalness: 0.75, roughness: 0.18 });
 
   if (theme === 'MUSHROOM') {
-    // 1. MUSHROOM KING BOSS — Crimson spotted cap, golden purple-gem crown, muscular stem arms, spiked bracers, royal purple cape
     baseEmissive = 0x451a03;
     const stemMat = new THREE.MeshStandardMaterial({ color: 0xfde6c4, emissive: baseEmissive, emissiveIntensity: 0.22, roughness: 0.45 });
     body = new THREE.Mesh(new THREE.SphereGeometry(1.18, 18, 16), stemMat);
@@ -1102,7 +1522,6 @@ function createBoss3D(theme) {
     const legR = legL.clone();
     legL.position.set(-0.55, 0.36, 0); legR.position.set(0.55, 0.36, 0);
 
-    // Muscular arms + spiked gold bracers
     armL = new THREE.Group(); armL.position.set(-1.32, 1.72, 0.1);
     const aLMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.15, 10), stemMat);
     aLMesh.rotation.z = 0.55; aLMesh.position.set(-0.32, -0.25, 0);
@@ -1121,14 +1540,12 @@ function createBoss3D(theme) {
     fistR.position.set(0.82, -0.68, 0.1);
     armR.add(aRMesh, brR, fistR);
 
-    // Royal Purple Cape
     const cape = new THREE.Mesh(
       new THREE.BoxGeometry(2.35, 2.05, 0.18),
       new THREE.MeshStandardMaterial({ color: 0x7e22ce, emissive: 0x581c87, emissiveIntensity: 0.4, roughness: 0.5 })
     );
     cape.position.set(0, 1.38, -0.95); cape.rotation.x = 0.22;
 
-    // Giant Crimson Spotted Mushroom Cap
     const cap = new THREE.Mesh(
       new THREE.SphereGeometry(2.15, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
       new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x7f1d1d, emissiveIntensity: 0.35, roughness: 0.26 })
@@ -1140,7 +1557,6 @@ function createBoss3D(theme) {
       sp.scale.set(1, 0.65, 0.75); sp.position.set(sx, sy, sz); g.add(sp);
     });
 
-    // Angry glowing yellow eyes & fanged roar mouth
     const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.5 });
     const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), eyeMat);
     const eyeR = eyeL.clone();
@@ -1148,7 +1564,6 @@ function createBoss3D(theme) {
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.42, 0.25), new THREE.MeshBasicMaterial({ color: 0x2a0808 }));
     mouth.position.set(0, 1.48, 1.06);
 
-    // Golden Crown with Purple Gems
     const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.72, 0.68, 8), goldMat);
     const cGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0xa855f7, emissiveIntensity: 1.2 }));
     cGem.position.set(0, 0.05, 0.78);
@@ -1159,7 +1574,6 @@ function createBoss3D(theme) {
     const bossGlow = new THREE.PointLight(0xc084fc, 3.2, 14); bossGlow.position.set(0, 2.2, 2.2); g.add(bossGlow);
 
   } else if (theme === 'WATER') {
-    // 2. TIDAL LEVIATHAN BOSS — Cobalt-teal sea king, glowing cyan crystal shoulders, golden coral crown, giant clawed arms
     baseEmissive = 0x0c4a6e;
     const scaleMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: baseEmissive, emissiveIntensity: 0.42, roughness: 0.22, metalness: 0.25 });
     const bellyMat = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x0d9488, emissiveIntensity: 0.35, roughness: 0.3 });
@@ -1172,7 +1586,6 @@ function createBoss3D(theme) {
     const tail = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.65, 10), scaleMat);
     tail.position.set(0, 0.55, -1.1); tail.rotation.x = -1.1;
 
-    // Dragon-Sea Head + Side Fins + Glowing Yellow Eyes
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.86, 14, 12), scaleMat);
     head.scale.set(1.1, 0.92, 1.15); head.position.set(0, 2.82, 0.28);
     const finL = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.05, 5), crysMat);
@@ -1184,7 +1597,6 @@ function createBoss3D(theme) {
     const eyeR = eyeL.clone();
     eyeL.position.set(-0.40, 2.98, 1.04); eyeR.position.set(0.40, 2.98, 1.04);
 
-    // Crystal Shoulder Spikes + Clawed Arms
     armL = new THREE.Group(); armL.position.set(-1.35, 2.25, 0);
     const shL1 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.35, 6), crysMat); shL1.position.set(-0.2, 0.45, 0); shL1.rotation.z = 0.55;
     const shL2 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.05, 6), crysMat); shL2.position.set(-0.55, 0.25, 0.2); shL2.rotation.z = 0.95;
@@ -1197,7 +1609,6 @@ function createBoss3D(theme) {
     const aR = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 1.45, 10), scaleMat); aR.position.set(0.38, -0.58, 0.2); aR.rotation.z = -0.35;
     armR.add(shR1, shR2, aR);
 
-    // Golden Sea Crown
     const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.68, 0.72, 6), goldMat);
     const cGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), crysMat); cGem.position.set(0, 0.1, 0.72);
     crown.add(cBase, cGem); crown.position.set(0, 3.82, 0.25);
@@ -1206,7 +1617,6 @@ function createBoss3D(theme) {
     const bossGlow = new THREE.PointLight(0x00e5ff, 3.4, 15); bossGlow.position.set(0, 2.4, 2.4); g.add(bossGlow);
 
   } else if (theme === 'FIRE') {
-    // 3. MAGMA TITAN BOSS — Obsidian stone golem with glowing lava veins, giant magma fists, fire crystal shoulders & fiery crown
     baseEmissive = 0x9a3412;
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x271515, emissive: baseEmissive, emissiveIntensity: 0.55, roughness: 0.45, metalness: 0.2 });
     const lavaMat = new THREE.MeshStandardMaterial({ color: 0xff6b00, emissive: 0xff4500, emissiveIntensity: 1.45, roughness: 0.15 });
@@ -1219,7 +1629,6 @@ function createBoss3D(theme) {
     const legR = legL.clone();
     legL.position.set(-0.62, 0.48, 0); legR.position.set(0.62, 0.48, 0);
 
-    // Massive Magma Slam Fists + Fire Crystal Shoulders
     armL = new THREE.Group(); armL.position.set(-1.55, 2.15, 0.1);
     const shL = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.4, 5), lavaMat); shL.position.set(-0.15, 0.65, 0); shL.rotation.z = 0.48;
     const fistL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), rockMat); fistL.position.set(-0.35, -1.05, 0.35);
@@ -1232,7 +1641,6 @@ function createBoss3D(theme) {
     const fistGlowR = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), lavaMat); fistGlowR.position.set(0.35, -1.05, 0.55);
     armR.add(shR, fistR, fistGlowR);
 
-    // Glowing volcanic face + mouth
     const head = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.15, 1.12), rockMat);
     head.position.set(0, 3.02, 0.18);
     const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.6 });
@@ -1242,7 +1650,6 @@ function createBoss3D(theme) {
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.34, 0.2), lavaMat);
     mouth.position.set(0, 2.72, 0.74);
 
-    // Volcanic Fiery Crown
     const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.72, 0.68, 6), goldMat);
     const cFlame = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.15, 7), lavaMat); cFlame.position.y = 0.65;
     crown.add(cBase, cFlame); crown.position.set(0, 3.92, 0.18);
@@ -1251,7 +1658,6 @@ function createBoss3D(theme) {
     const bossGlow = new THREE.PointLight(0xff5500, 3.8, 16); bossGlow.position.set(0, 2.2, 2.4); g.add(bossGlow);
 
   } else if (theme === 'THUNDER') {
-    // 4. THUNDER EMPEROR BOSS — Deep indigo/gold storm armor, twin back Tesla coils, lightning crown, crimson eyes, thunder staff
     baseEmissive = 0x312e81;
     const armorMat = new THREE.MeshStandardMaterial({ color: 0x312e81, emissive: baseEmissive, emissiveIntensity: 0.45, metalness: 0.55, roughness: 0.26 });
     const voltMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x00e5ff, emissiveIntensity: 1.4, roughness: 0.12 });
@@ -1266,7 +1672,6 @@ function createBoss3D(theme) {
     const legR = legL.clone();
     legL.position.set(-0.52, 0.48, 0); legR.position.set(0.52, 0.48, 0);
 
-    // Helmet + Glowing Red Eyes
     const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.96, 10), armorMat);
     helm.position.set(0, 3.08, 0.08);
     const visor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.44, 0.35), new THREE.MeshBasicMaterial({ color: 0x09090b }));
@@ -1276,7 +1681,6 @@ function createBoss3D(theme) {
     const eyeR = eyeL.clone();
     eyeL.position.set(-0.24, 3.08, 0.78); eyeR.position.set(0.24, 3.08, 0.78);
 
-    // Twin Back Tesla Coils!
     [-1.08, 1.08].forEach((tx) => {
       const coil = new THREE.Group();
       const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.75, 8), goldMat);
@@ -1287,11 +1691,9 @@ function createBoss3D(theme) {
       g.add(coil);
     });
 
-    // Shoulders + Thunder Staff
     armL = new THREE.Group(); armL.position.set(-1.38, 2.35, 0);
     const shL = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.25, 6), voltMat); shL.position.set(-0.15, 0.45, 0); shL.rotation.z = 0.65;
     const aL = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 1.25, 8), armorMat); aL.position.set(-0.32, -0.45, 0.15); aL.rotation.z = 0.3;
-    // Thunder Staff held in left arm
     const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8), goldMat); staff.position.set(-0.68, -0.1, 0.35);
     const staffOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), voltMat); staffOrb.position.set(-0.68, 1.55, 0.35);
     armL.add(shL, aL, staff, staffOrb);
@@ -1301,7 +1703,6 @@ function createBoss3D(theme) {
     const aR = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 1.25, 8), armorMat); aR.position.set(0.32, -0.45, 0.15); aR.rotation.z = -0.3;
     armR.add(shR, aR);
 
-    // Jagged Lightning Crown
     [-0.45, 0, 0.45].forEach((cx, idx) => {
       const sp = new THREE.Mesh(new THREE.ConeGeometry(0.18, idx === 1 ? 1.15 : 0.85, 5), goldMat);
       sp.position.set(cx, idx === 1 ? 0.35 : 0.2, 0); sp.rotation.z = -cx * 0.45;
@@ -1313,7 +1714,6 @@ function createBoss3D(theme) {
     const bossGlow = new THREE.PointLight(0x00e5ff, 3.6, 16); bossGlow.position.set(0, 2.5, 2.5); g.add(bossGlow);
 
   } else if (theme === 'ICE') {
-    // 5. FROST EMPEROR BOSS — Faceted glacial crystal titan, jagged ice beard, icicle shoulders, golden frost crown & spinning blizzard swirl
     baseEmissive = 0x0369a1;
     const iceMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: baseEmissive, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.92 });
     const frostMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x7dd3fc, emissiveIntensity: 0.95, roughness: 0.1 });
@@ -1325,7 +1725,6 @@ function createBoss3D(theme) {
     legL.scale.set(0.9, 1.45, 0.9); legL.position.set(-0.58, 0.58, 0);
     legR.scale.set(0.9, 1.45, 0.9); legR.position.set(0.58, 0.58, 0);
 
-    // Crystal Head + Jagged Ice Beard + Glowing Gold Eyes
     const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.76, 0), iceMat);
     head.position.set(0, 3.05, 0.15);
     const beard = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.05, 6), frostMat);
@@ -1335,7 +1734,6 @@ function createBoss3D(theme) {
     const eyeR = eyeL.clone();
     eyeL.position.set(-0.30, 3.16, 0.78); eyeR.position.set(0.30, 3.16, 0.78);
 
-    // Icicle Shoulders + Glacial Arms + Spinning Blizzard Swirl
     armL = new THREE.Group(); armL.position.set(-1.48, 2.28, 0);
     const shL = new THREE.Mesh(new THREE.ConeGeometry(0.46, 1.5, 5), frostMat); shL.position.set(-0.18, 0.62, 0); shL.rotation.z = 0.58;
     const fistL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), iceMat); fistL.position.set(-0.35, -0.92, 0.25);
@@ -1348,7 +1746,6 @@ function createBoss3D(theme) {
     spinPart.position.set(0.55, 0.25, 0.45); spinPart.rotation.x = Math.PI / 3;
     armR.add(shR, fistR, spinPart);
 
-    // Golden Frost Crown
     const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.68, 0.68, 6), goldMat);
     const cGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), frostMat); cGem.position.set(0, 0.05, 0.74);
     crown.add(cBase, cGem); crown.position.set(0, 3.92, 0.15);
@@ -1357,7 +1754,6 @@ function createBoss3D(theme) {
     const bossGlow = new THREE.PointLight(0x7dd3fc, 3.6, 16); bossGlow.position.set(0, 2.4, 2.5); g.add(bossGlow);
 
   } else {
-    // 6. COSMIC OVERLORD BOSS (FINAL BOSS) — Starry neon-violet armor, magenta crystal shoulders, curved horns, cyan glowing eyes & orbiting galaxy ring!
     baseEmissive = 0x581c87;
     const nebMat = new THREE.MeshStandardMaterial({ color: 0x6d28d9, emissive: baseEmissive, emissiveIntensity: 0.55, metalness: 0.55, roughness: 0.22 });
     const magMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xe879f9, emissiveIntensity: 1.4, roughness: 0.12 });
@@ -1373,7 +1769,6 @@ function createBoss3D(theme) {
     const legR = legL.clone();
     legL.position.set(-0.48, 0.55, 0); legR.position.set(0.48, 0.55, 0);
 
-    // Cosmic Helmet + Curved Horns + Electric Cyan Eyes
     const helm = new THREE.Mesh(new THREE.SphereGeometry(0.76, 14, 12), nebMat);
     helm.position.set(0, 3.18, 0.08);
     const visor = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.52, 0.35), new THREE.MeshBasicMaterial({ color: 0x090418 }));
@@ -1386,7 +1781,6 @@ function createBoss3D(theme) {
     hornL.position.set(-0.82, 3.68, 0); hornL.rotation.z = 0.55;
     hornR.position.set(0.82, 3.68, 0); hornR.rotation.z = -0.55;
 
-    // Magenta Crystal Shoulders + Cosmic Arms
     armL = new THREE.Group(); armL.position.set(-1.45, 2.42, 0);
     const shL = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.45, 6), magMat); shL.position.set(-0.18, 0.52, 0); shL.rotation.z = 0.65;
     const aL = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 1.25, 8), nebMat); aL.position.set(-0.32, -0.45, 0.18); aL.rotation.z = 0.35;
@@ -1397,7 +1791,6 @@ function createBoss3D(theme) {
     const aR = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 1.25, 8), nebMat); aR.position.set(0.32, -0.45, 0.18); aR.rotation.z = -0.35;
     armR.add(shR, aR);
 
-    // Orbiting Galaxy Rings + Mini Planets around Cosmic Overlord!
     spinPart = new THREE.Group();
     spinPart.position.set(0, 1.95, 0);
     const galRing1 = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.08, 8, 32), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78 }));
@@ -1408,7 +1801,6 @@ function createBoss3D(theme) {
     miniPlanet.position.set(2.35, 0, 0);
     spinPart.add(galRing1, galRing2, miniPlanet);
 
-    // Golden Cosmic Crown + Floating Halo
     const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.60, 0.65, 6), goldMat);
     const cHalo = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.05, 8, 20), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
     cHalo.rotation.x = Math.PI / 2; cHalo.position.y = 0.62;
@@ -1417,6 +1809,9 @@ function createBoss3D(theme) {
     g.add(body, chestGem, cape, legL, legR, helm, visor, eyeL, eyeR, hornL, hornR, armL, armR, spinPart, crown);
     const bossGlow = new THREE.PointLight(0xe879f9, 4.0, 18); bossGlow.position.set(0, 2.5, 2.6); g.add(bossGlow);
   }
+
+  // Add subtle crisp toon outline to Boss primary body for cohesive stylized look
+  if (body) addOutlineMesh(body, 1.045, 0x0f071a);
 
   g.userData = { crown, body, baseEmissive, armL, armR, spinPart };
   return g;
