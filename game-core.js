@@ -1787,13 +1787,17 @@ function update(dt) {
 }
 
 function animate(ts) {
+  rafId = requestAnimationFrame(animate);
   if (!lastTime) lastTime = ts;
   const dt = Math.min(0.05, (ts - lastTime) / 1000);
   lastTime = ts;
-  pollGamepad();
-  update(dt);
-  renderGameFrame();
-  rafId = requestAnimationFrame(animate);
+  try {
+    pollGamepad();
+    update(dt);
+    renderGameFrame();
+  } catch (err) {
+    console.error('[GameLoop Error]', err);
+  }
 }
 
 // --- Controls & Events ---

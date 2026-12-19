@@ -3015,21 +3015,30 @@ function triggerRpgTimingTap() {
   if (!RPG.active || !RPG.timing.active || RPG.timing.resolved) return;
   const t = RPG.timing;
   t.resolved = true;
+  const mode = t.mode;
   if (t.pos >= t.perfStart && t.pos <= t.perfEnd) {
     t.result = 'perfect';
-    (AudioFX.starThrow ? AudioFX.starThrow() : AudioFX.coin());
-    if (typeof vibrateGamepad === 'function') vibrateGamepad(140, 0.7, 0.9);
   } else if (t.pos >= t.goodStart && t.pos <= t.goodEnd) {
     t.result = 'good';
-    AudioFX.hit();
-    if (typeof vibrateGamepad === 'function') vibrateGamepad(70, 0.3, 0.45);
   } else {
     t.result = 'miss';
-    AudioFX.hurt();
   }
+  // Always hide timing bar FIRST so UI can never stay stuck!
   stopRpgTimingBar();
 
-  if (t.mode === 'attack') {
+  try {
+    if (t.result === 'perfect') {
+      if (AudioFX.starThrow) AudioFX.starThrow(); else if (AudioFX.coin) AudioFX.coin();
+      if (typeof vibrateGamepad === 'function') vibrateGamepad(140, 0.7, 0.9);
+    } else if (t.result === 'good') {
+      if (AudioFX.hit) AudioFX.hit();
+      if (typeof vibrateGamepad === 'function') vibrateGamepad(70, 0.3, 0.45);
+    } else {
+      if (AudioFX.hurt) AudioFX.hurt();
+    }
+  } catch (_) {}
+
+  if (mode === 'attack') {
     beginHeroAttackAnim(t.result);
   } else {
     beginBossAttackAnim(t.result);
