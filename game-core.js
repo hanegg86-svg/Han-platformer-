@@ -1833,11 +1833,22 @@ function update(dt) {
   dirLight.target.position.set(camera.position.x, 0, 0);
 }
 
+let _fpsFrames = 0;
+let _fpsLast = 0;
+const _hudFpsEl = document.getElementById('hud-fps');
+
 function animate(ts) {
   rafId = requestAnimationFrame(animate);
-  if (!lastTime) lastTime = ts;
-  const dt = Math.min(0.05, (ts - lastTime) / 1000);
+  if (!lastTime) { lastTime = ts; _fpsLast = ts; }
+  const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
   lastTime = ts;
+  _fpsFrames++;
+  if (ts - _fpsLast >= 500) {
+    const fps = Math.round((_fpsFrames * 1000) / (ts - _fpsLast));
+    if (_hudFpsEl) _hudFpsEl.textContent = fps + ' FPS';
+    _fpsFrames = 0;
+    _fpsLast = ts;
+  }
   try {
     pollGamepad();
     update(dt);
@@ -2260,6 +2271,27 @@ function pollGamepad() {
 }
 
 window.onload = () => {
+  if (typeof applyPerformanceProfile === 'function') {
+    applyPerformanceProfile((shopData && shopData.perfMode) || 'HIGH_FPS');
+  }
+  const btnPerfMode = document.getElementById('btn-perf-mode');
+  if (btnPerfMode) {
+    btnPerfMode.addEventListener('click', () => {
+      AudioFX.init();
+      AudioFX.coin();
+      shopData.perfMode = (shopData.perfMode === 'HIGH_RES') ? 'HIGH_FPS' : 'HIGH_RES';
+      saveShopData();
+      applyPerformanceProfile(shopData.perfMode);
+      showTip(shopData.perfMode === 'HIGH_FPS' ? '⚡ เปิดโหมดลื่นมาก (High FPS) แล้ว!' : '✨ เปิดโหมดภาพคมชัด (HD) แล้ว!', 2.0);
+    });
+  }
+  const btnResetSave = document.getElementById('btn-reset-save');
+  if (btnResetSave) {
+    btnResetSave.addEventListener('click', () => {
+      AudioFX.init();
+      if (typeof resetAllGameProgress === 'function') resetAllGameProgress();
+    });
+  }
   handleResize();
   renderDifficultyUI();
   setupStage1(false);

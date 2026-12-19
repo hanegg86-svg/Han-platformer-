@@ -247,6 +247,7 @@
       <div class="text-[11px] sm:text-sm font-bold text-amber-300 bg-slate-900/90 border border-white/10 rounded-full px-2 sm:px-3 py-1">
         ★ <span id="hud-score">0</span>
       </div>
+      <span id="hud-fps" class="px-1.5 py-0.5 rounded-md bg-emerald-950/80 border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold whitespace-nowrap" title="เฟรมเรตปัจจุบัน">60 FPS</span>
       <button id="btn-shop-top" type="button" class="game-btn px-2 sm:px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/50 text-amber-200 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap" title="ร้านค้าตัวละคร">
         🛒<span class="hidden sm:inline"> ร้านค้า</span>
       </button>
@@ -401,12 +402,20 @@
           </button>
         </div>
 
-        <div class="grid grid-cols-2 gap-1.5">
+        <div class="grid grid-cols-2 gap-1.5 mb-1.5">
           <button id="btn-open-shop" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-gradient-to-r from-amber-500/25 to-yellow-500/25 hover:from-amber-500/40 hover:to-yellow-500/40 border border-amber-300/55 text-amber-200 text-xs font-extrabold cursor-pointer">
             🛒 ร้านค้า (<span id="title-wallet">0</span>★)
           </button>
           <button id="btn-watch-trailer" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer">
             🎬 ดู Trailer
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-perf-mode" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/55 text-emerald-200 text-[11px] font-extrabold cursor-pointer">
+            ⚡ โหมดภาพ: ลื่นมาก (High FPS)
+          </button>
+          <button id="btn-reset-save" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-rose-950/75 hover:bg-rose-900/90 border border-rose-400/55 text-rose-200 text-[11px] font-extrabold cursor-pointer">
+            🗑️ รีเซ็ตเกม (ล้างดาว/สกิล)
           </button>
         </div>
       </div>
@@ -577,8 +586,8 @@
   </footer>
 
   <!-- Modular 4-File Architecture (2.5D Hybrid Upgraded) -->
-  <script src="./game-assets.js?v=rpg7"></script>
-  <script src="./game-worlds.js?v=rpg7"></script>
-  <script src="./game-core.js?v=rpg7"></script>
+  <script src="./game-assets.js?v=rpg8"></script>
+  <script src="./game-worlds.js?v=rpg8"></script>
+  <script src="./game-core.js?v=rpg8"></script>
 </body>
 </html>

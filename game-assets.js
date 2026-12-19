@@ -443,15 +443,37 @@ scene.fog = new THREE.FogExp2(0x93c5fd, 0.011);
 const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 160);
 camera.position.set(0, 4.2, 16.5);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const renderer = new THREE.WebGLRenderer({
+  antialias: false,
+  powerPreference: 'high-performance',
+  stencil: false,
+  depth: true
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+renderer.shadowMap.enabled = false;
+renderer.shadowMap.type = THREE.BasicShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.88;
 renderer.outputEncoding = THREE.sRGBEncoding;
 threeRoot.appendChild(renderer.domElement);
-const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
+const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
+
+function applyPerformanceProfile(mode) {
+  const highFps = mode !== 'HIGH_RES';
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(Math.min(dpr, highFps ? 1.15 : 1.75));
+  renderer.shadowMap.enabled = !highFps;
+  if (typeof handleResize === 'function') handleResize();
+  const btn = document.getElementById('btn-perf-mode');
+  if (btn) {
+    btn.textContent = highFps ? '⚡ โหมดภาพ: ลื่นมาก (High FPS)' : '✨ โหมดภาพ: คมชัด (HD)';
+    btn.className = 'game-btn py-1.5 px-2 rounded-xl text-[11px] font-extrabold cursor-pointer border ' + (
+      highFps
+        ? 'bg-emerald-500/20 hover:bg-emerald-500/35 border-emerald-400/55 text-emerald-200'
+        : 'bg-sky-500/20 hover:bg-sky-500/35 border-sky-400/55 text-sky-200'
+    );
+  }
+}
 
 // --- Balanced ACES Filmic Rendering (no r128 UnrealBloomPass white-out washout) ---
 let bloomComposer = null;
@@ -1763,7 +1785,8 @@ let shopData = {
   coins: 0, owned: ['fire'], selected: 'fire',
   shopUnlocked: false, hardcoreUnlocked: false, selectedDiff: 'NORMAL',
   upgrades: { atk: 0, skill: 0, hp: 0, summon: 0, guard: 0 },
-  summons: { nature: 0, water: 0, fire: 0, thunder: 0, ice: 0, cosmos: 0 }
+  summons: { nature: 0, water: 0, fire: 0, thunder: 0, ice: 0, cosmos: 0 },
+  perfMode: 'HIGH_FPS'
 };
 try {
   const saved = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || 'null');
@@ -1787,8 +1810,48 @@ try {
         shopData.summons[sid] = Math.max(0, Math.min(5, Math.floor(Number(saved.summons[sid]) || 0)));
       });
     }
+    if (saved.perfMode === 'HIGH_RES' || saved.perfMode === 'HIGH_FPS') {
+      shopData.perfMode = saved.perfMode;
+    }
   }
 } catch (_) {}
+
+function resetAllGameProgress() {
+  const ok = window.confirm('ต้องการรีเซ็ตข้อมูลเกมทั้งหมดใช่ไหม?
+• ล้างเหรียญดาว (★) เป็น 0
+• ล้างอัปเกรดสกิลทั้งหมดเป็น Lv.0
+• ล้างมนต์อสูร 6 ธาตุ และตัวละครที่ปลดล็อกทั้งหมด');
+  if (!ok) return;
+  try { localStorage.removeItem(SHOP_STORAGE_KEY); } catch (_) {}
+  const keepPerf = shopData.perfMode || 'HIGH_FPS';
+  shopData.coins = 0;
+  shopData.owned = ['fire'];
+  shopData.selected = 'fire';
+  shopData.shopUnlocked = false;
+  shopData.hardcoreUnlocked = false;
+  shopData.selectedDiff = 'NORMAL';
+  shopData.upgrades = { atk: 0, skill: 0, hp: 0, summon: 0, guard: 0 };
+  shopData.summons = { nature: 0, water: 0, fire: 0, thunder: 0, ice: 0, cosmos: 0 };
+  shopData.perfMode = keepPerf;
+  saveShopData();
+
+  if (typeof STATE !== 'undefined' && STATE) {
+    STATE.score = 0;
+    STATE.starEnergy = 35;
+    STATE.difficulty = 'NORMAL';
+  }
+  if (typeof player !== 'undefined' && player) {
+    player.maxHp = getEffectiveMaxHp();
+    player.hp = player.maxHp;
+  }
+  if (typeof equipHeroMesh === 'function') equipHeroMesh('fire');
+  if (typeof renderDifficultyUI === 'function') renderDifficultyUI();
+  if (typeof renderShop === 'function') renderShop();
+  if (typeof updateHUD === 'function') updateHUD();
+  if (typeof returnToTitleMenu === 'function') returnToTitleMenu();
+  if (AudioFX && AudioFX.hurt) AudioFX.hurt();
+  if (typeof showTip === 'function') showTip('🗑️ รีเซ็ตเกมเรียบร้อย! ล้างดาว สกิล และมนต์อสูรทั้งหมดแล้ว', 2.8);
+}
 
 const BOSS_TO_SUMMON = {
   MUSHROOM: 'nature',
