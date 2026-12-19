@@ -3017,7 +3017,7 @@ function triggerRpgTimingTap() {
   t.resolved = true;
   if (t.pos >= t.perfStart && t.pos <= t.perfEnd) {
     t.result = 'perfect';
-    AudioFX.star();
+    (AudioFX.starThrow ? AudioFX.starThrow() : AudioFX.coin());
     if (typeof vibrateGamepad === 'function') vibrateGamepad(140, 0.7, 0.9);
   } else if (t.pos >= t.goodStart && t.pos <= t.goodEnd) {
     t.result = 'good';
@@ -3045,7 +3045,7 @@ function onRpgCommand(cmd) {
   if (cmd === 'guard') {
     RPG.guarding = true;
     STATE.starEnergy = Math.min(100, (STATE.starEnergy || 0) + 25);
-    AudioFX.star();
+    (AudioFX.starThrow ? AudioFX.starThrow() : AudioFX.coin());
     spawnParticles3D(player.x, 1.1, 16, [0x34d399, 0x38bdf8, 0xffffff], 2, 6, 0.45);
     spawnRpgPopup('🛡️ GUARD! +25★', 'hero', 'text-emerald-300');
     updateHUD();
@@ -3315,7 +3315,7 @@ function applyBossAttackImpact() {
   let finalDmg = rawDmg;
   if (defRes === 'perfect') {
     finalDmg = 0;
-    AudioFX.star();
+    (AudioFX.starThrow ? AudioFX.starThrow() : AudioFX.coin());
     spawnParticles3D(player.x, 1.2, 26, [0x34d399, 0xfde047, 0xffffff], 3, 9, 0.55);
     spawnRpgPopup('✨ PERFECT GUARD! สวนกลับ!', 'hero', 'text-emerald-300');
     // Counter-attack boss!
@@ -3327,7 +3327,7 @@ function applyBossAttackImpact() {
   } else if (defRes === 'good' || RPG.guarding) {
     finalDmg = Math.max(0, rawDmg - 1);
     if (finalDmg === 0) {
-      AudioFX.star();
+      (AudioFX.starThrow ? AudioFX.starThrow() : AudioFX.coin());
       spawnRpgPopup('🛡️ BLOCKED!', 'hero', 'text-sky-300');
     } else {
       AudioFX.hurt();
