@@ -123,16 +123,28 @@ function addShake(t, m) {
   STATE.shakeMag = Math.max(STATE.shakeMag, m);
 }
 
-const partGeo = new THREE.OctahedronGeometry(0.18, 0);
 function spawnParticles3D(x, y, count, colors, spdMin = 2.5, spdMax = 8.5, lifeMax = 0.65) {
   for (let i = 0; i < count; i++) {
     const col = colors[Math.floor(Math.random() * colors.length)];
-    const mesh = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color: col }));
-    mesh.position.set(x, y, (Math.random() - 0.5) * 0.9);
+    const useStar = (i % 2 === 0);
+    const mat = new THREE.SpriteMaterial({
+      map: useStar ? vfxTextures.star : vfxTextures.glow,
+      color: col,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false
+    });
+    const mesh = new THREE.Sprite(mat);
+    const baseScale = useStar ? (0.42 + Math.random() * 0.34) : (0.34 + Math.random() * 0.32);
+    mesh.scale.set(baseScale, baseScale, 1);
+    mesh.position.set(x, y, 0.25 + (Math.random() - 0.5) * 0.7);
     worldGroup.add(mesh);
     const a = Math.random() * Math.PI * 2;
     const spd = spdMin + Math.random() * (spdMax - spdMin);
-    particles.push({ mesh, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd + 1.5, vz: (Math.random() - 0.5) * 4, life: 0.25 + Math.random() * (lifeMax - 0.25), maxLife: lifeMax });
+    const life = 0.28 + Math.random() * Math.max(0.1, lifeMax - 0.28);
+    particles.push({ mesh, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd + 1.6, vz: (Math.random() - 0.5) * 3.0, life, maxLife: life, baseScale });
   }
 }
 
@@ -147,11 +159,18 @@ function addPlatform3D(x, y, w, h, kind) {
     top.position.set(x + w / 2, y - 0.24, 0); top.receiveShadow = true;
     g.add(dirt, top);
     const flowerCols = [0xfef08a, 0xf472b6, 0x38bdf8, 0xffffff];
-    for (let fx = x + 1.5; fx < x + w - 1.2; fx += 3.8) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.42, 5), new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.5 }));
-      tuft.position.set(fx, y + 0.2, -1.65); g.add(tuft);
-      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), new THREE.MeshStandardMaterial({ color: flowerCols[Math.floor(Math.abs(fx)) % 4], roughness: 0.3 }));
-      fl.position.set(fx + 0.45, y + 0.14, 1.85); g.add(fl);
+    const grassSpMat = new THREE.SpriteMaterial({ map: vfxTextures.grass, transparent: true, depthWrite: false });
+    for (let fx = x + 1.1; fx < x + w - 0.8; fx += 2.6) {
+      const tuft = new THREE.Sprite(grassSpMat);
+      tuft.scale.set(1.15, 0.92, 1);
+      tuft.position.set(fx, y + 0.34, 1.95);
+      g.add(tuft);
+      const backTuft = new THREE.Sprite(grassSpMat);
+      backTuft.scale.set(1.3, 1.05, 1);
+      backTuft.position.set(fx + 0.9, y + 0.38, -1.75);
+      g.add(backTuft);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), new THREE.MeshBasicMaterial({ color: flowerCols[Math.floor(Math.abs(fx)) % 4], toneMapped: false }));
+      fl.position.set(fx + 0.45, y + 0.16, 2.05); g.add(fl);
     }
   } else if (kind === 'brick') {
     const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), new THREE.MeshStandardMaterial({ map: texBrick, roughness: 0.35, metalness: 0.12 }));
@@ -278,17 +297,26 @@ function spawnImpactRing3D(x, y, colorHex = 0xfde047, startR = 0.25, endR = 2.4,
 }
 
 function enhanceEnemyVividness(group) {
+  const meshes = [];
   group.traverse((obj) => {
-    if (obj.isMesh && obj.material && obj.material.isMeshStandardMaterial) {
-      const m = obj.material;
-      const hsl = {};
-      m.color.getHSL(hsl);
-      m.color.setHSL(hsl.h, Math.min(1.0, hsl.s * 1.3), Math.max(0.08, Math.min(0.84, hsl.l * 0.94)));
-      if (m.emissiveIntensity < 0.22 && hsl.s > 0.2) {
-        m.emissive.copy(m.color);
-        m.emissiveIntensity = 0.22;
+    if (obj.isMesh && !obj.userData.isOutline) {
+      meshes.push(obj);
+      if (obj.material && obj.material.isMeshStandardMaterial) {
+        const m = obj.material;
+        const hsl = {};
+        m.color.getHSL(hsl);
+        m.color.setHSL(hsl.h, Math.min(1.0, hsl.s * 1.3), Math.max(0.08, Math.min(0.84, hsl.l * 0.94)));
+        if (m.emissiveIntensity < 0.24 && hsl.s > 0.2) {
+          m.emissive.copy(m.color);
+          m.emissiveIntensity = 0.24;
+        }
+        m.roughness = Math.max(0.16, (m.roughness || 0.4) * 0.78);
       }
-      m.roughness = Math.max(0.16, (m.roughness || 0.4) * 0.8);
+    }
+  });
+  meshes.forEach((m) => {
+    if (m.geometry && m.geometry.attributes && m.geometry.attributes.position && (!m.material || !m.material.transparent)) {
+      addSmoothOutline(m, 0.028, 0x160a1e);
     }
   });
 }
@@ -1324,6 +1352,7 @@ function setupStage1(showBanner = true, subStage = 1) {
   STATE.mode = 'PLAY_STAGE1';
   STATE.worldMaxX = 112;
   scene.background = skyTextures.MUSHROOM;
+  setupParallaxBackdrop('MUSHROOM');
   scene.fog = new THREE.FogExp2(0x93c5fd, 0.011);
   hemiLight.color.setHex(0xf0f9ff); hemiLight.groundColor.setHex(0x14532d);
 
@@ -1405,6 +1434,7 @@ function setupStage2(subStage = 1) {
   STATE.mode = 'PLAY_STAGE2';
   STATE.worldMaxX = 114;
   scene.background = skyTextures.WATER;
+  setupParallaxBackdrop('WATER');
   scene.fog = new THREE.FogExp2(0x0891b2, 0.013);
   hemiLight.color.setHex(0xbae6fd); hemiLight.groundColor.setHex(0x134e4a);
 
@@ -1468,7 +1498,7 @@ function setupStage2(subStage = 1) {
   bossHud.classList.add('hidden');
   hudStage.textContent = 'ด่าน 2-' + subStage + ': โลกแห่งน้ำ 3D';
   AudioFX.playBGM('WATER', false);
-  showStageIntro('2.5D WORLD 2 • ADVENTURE', 'ด่าน 2: โลกแห่งน้ำ 3D', 'Aqua Geyser Lagoon', 'border-cyan-400/75');
+  showStageIntro('WORLD 2 • STAGE 2-' + subStage + ' / 3', 'ด่าน 2-' + subStage + ': โลกแห่งน้ำ 2.5D', 'Aqua Geyser Lagoon', 'border-cyan-400/75');
   showTip('ขี่สายน้ำพุ 3D เพื่อพุ่งขึ้นบน หรือพุ่งซ้าย-ขวาข้ามเหวสู่ประตูมิติ!', 5.0);
   updateHUD();
 }
@@ -1480,6 +1510,7 @@ function setupStage3(subStage = 1) {
   STATE.worldMaxX = 113;
   STATE.lavaSpawnTimer = 0.75;
   scene.background = skyTextures.FIRE;
+  setupParallaxBackdrop('FIRE');
   scene.fog = new THREE.FogExp2(0x7c1d18, 0.013);
   hemiLight.color.setHex(0xfed7aa); hemiLight.groundColor.setHex(0x450a0a);
 
@@ -1538,7 +1569,7 @@ function setupStage3(subStage = 1) {
   bossHud.classList.add('hidden');
   hudStage.textContent = 'ด่าน 3-' + subStage + ': โลกแห่งไฟ 3D';
   AudioFX.playBGM('FIRE', false);
-  showStageIntro('2.5D WORLD 3 • ADVENTURE', 'ด่าน 3: โลกแห่งไฟ 3D', 'Volcanic Lava Peak', 'border-orange-400/75');
+  showStageIntro('WORLD 3 • STAGE 3-' + subStage + ' / 3', 'ด่าน 3-' + subStage + ': โลกแห่งไฟ 2.5D', 'Volcanic Lava Peak', 'border-orange-400/75');
   showTip('ระวังหินลาวา 3D พุ่งตกลงมา! ดูลำแสงเตือนสีแดงแล้วหลบหรือยิงดาวทำลาย!', 5.0);
   updateHUD();
 }
@@ -1571,6 +1602,7 @@ function setupStage4(subStage = 1) {
   STATE.lightningTimer = 1.1;
   STATE.lightningFlash = 0;
   scene.background = skyTextures.THUNDER;
+  setupParallaxBackdrop('THUNDER');
   scene.fog = new THREE.FogExp2(0x1e1b4b, 0.012);
   hemiLight.color.setHex(0xc4b5fd); hemiLight.groundColor.setHex(0x0f172a);
 
@@ -1638,6 +1670,7 @@ function setupStage5(subStage = 1) {
   STATE.worldMaxX = 114;
   STATE.icicleTimer = 1.0;
   scene.background = skyTextures.ICE;
+  setupParallaxBackdrop('ICE');
   scene.fog = new THREE.FogExp2(0x7dd3fc, 0.009);
   hemiLight.color.setHex(0xe0f2fe); hemiLight.groundColor.setHex(0x0c4a6e);
 
@@ -1719,6 +1752,7 @@ function setupStage6(subStage = 1) {
   STATE.worldMaxX = 172;
   STATE.spaceMeteorTimer = 1.0;
   scene.background = skyTextures.SPACE;
+  setupParallaxBackdrop('SPACE');
   scene.fog = new THREE.FogExp2(0x1e1b4b, 0.008);
   hemiLight.color.setHex(0xe879f9); hemiLight.groundColor.setHex(0x0f172a);
 
@@ -1799,6 +1833,7 @@ function setupBossStage(theme = 'MUSHROOM') {
   const cfg = cfgMap[theme] || cfgMap.MUSHROOM;
 
   scene.background = skyTextures[theme] || skyTextures.THUNDER;
+  setupParallaxBackdrop(theme);
   scene.fog = new THREE.FogExp2(theme === 'MUSHROOM' ? 0x93c5fd : (theme === 'WATER' ? 0x0891b2 : (theme === 'FIRE' ? 0x7c1d18 : (theme === 'ICE' ? 0x7dd3fc : 0x1e1b4b))), 0.010);
 
   player.x = -7.5; player.y = 2.0; player.vx = 0; player.vy = 0;
@@ -2326,20 +2361,38 @@ function updateBossAI(dt) {
     return;
   }
 
-  if (boss.hurtTimer > 0) {
-    boss.hurtTimer -= dt;
-    boss.mesh.userData.body.material.emissive.setHex(boss.hurtTimer > 0 ? 0xffffff : boss.mesh.userData.baseEmissive);
-  }
-  boss.mesh.userData.crown.rotation.y += dt * 2.1;
-  if (boss.mesh.userData.armL && boss.mesh.userData.armR) {
-    const sw = Math.sin(STATE.time * (boss.phaseNum === 2 ? 6.5 : 3.8)) * 0.22;
-    boss.mesh.userData.armL.rotation.x = sw;
-    boss.mesh.userData.armR.rotation.x = -sw;
-  }
-  if (boss.mesh.userData.spinPart) {
-    boss.mesh.userData.spinPart.rotation.y += dt * (boss.phaseNum === 2 ? 3.2 : 1.8);
-  }
   boss.facing = player.x < boss.x ? -1 : 1;
+  if (boss.hurtTimer > 0) {
+    boss.hurtTimer = Math.max(0, boss.hurtTimer - dt);
+  }
+  const bud = boss.mesh.userData || {};
+  if (bud.is25DHybrid && bud.bossShaderMat) {
+    const u = bud.bossShaderMat.uniforms;
+    u.uTime.value = STATE.time;
+    u.uHitFlash.value = boss.hurtTimer > 0 ? Math.min(1.0, boss.hurtTimer / 0.14) : 0.0;
+    u.uPhase2.value = boss.phaseNum === 2 ? 1.0 : 0.0;
+    u.uFlipX.value = boss.facing < 0 ? 1.0 : -1.0;
+    if (bud.spritePivot) {
+      const breath = Math.sin(STATE.time * (boss.phaseNum === 2 ? 5.6 : 3.2));
+      const sx = 1.0 + breath * 0.032 + (boss.hurtTimer > 0 ? 0.08 : 0);
+      const sy = 1.0 - breath * 0.036 - (boss.hurtTimer > 0 ? 0.06 : 0);
+      bud.spritePivot.scale.set(sx, sy, 1.0);
+      const lean = boss.state === 'HYDRO_DASH' ? boss.facing * 0.14 : Math.sin(STATE.time * 2.1) * 0.035;
+      bud.spritePivot.rotation.z += (lean - bud.spritePivot.rotation.z) * Math.min(1, dt * 10);
+    }
+    if (bud.runeRing) bud.runeRing.rotation.z += dt * (boss.phaseNum === 2 ? 3.4 : 1.5);
+    if (bud.backGlow) {
+      const gs = (boss.phaseNum === 2 ? 1.18 : 1.0) + Math.sin(STATE.time * 4.5) * 0.08;
+      bud.backGlow.material.opacity = boss.phaseNum === 2 ? 0.62 : 0.38;
+      bud.backGlow.scale.setScalar(6.6 * gs);
+    }
+  } else if (bud.body && bud.body.material && bud.body.material.emissive) {
+    bud.body.material.emissive.setHex(boss.hurtTimer > 0 ? 0xffffff : bud.baseEmissive);
+  }
+  if (bud.crown) bud.crown.rotation.y += dt * 2.1;
+  if (bud.spinPart) {
+    bud.spinPart.rotation.y += dt * (boss.phaseNum === 2 ? 3.2 : 1.8);
+  }
 
   // Player vs Boss body collision (skip while Thunder Emperor is blinked out)
   if (boss.mesh.visible && Math.abs(player.x - boss.x) < 1.65 && player.y < boss.y + boss.h && player.y + player.h > boss.y) {

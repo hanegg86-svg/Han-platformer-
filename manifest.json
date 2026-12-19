@@ -1,7 +1,7 @@
 {
-  "name": "Fire & Star Adventure Space",
+  "name": "Fire & Star Adventure Space — 2.5D Hybrid Edition",
   "short_name": "Fire & Star",
-  "description": "เกมผจญภัย 2.5D Side-Scroll น้อง Fire & Star ตะลุย 4 โลกแฟนตาซีและบอสประจำด่าน",
+  "description": "เกมผจญภัย 2.5D Side-Scroll น้อง Fire & Star ตะลุย 6 โลกแฟนตาซี (18 ด่าน + 6 บอส 2.5D Hybrid)",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

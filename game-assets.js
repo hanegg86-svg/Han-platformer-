@@ -328,6 +328,406 @@ renderer.outputEncoding = THREE.sRGBEncoding;
 threeRoot.appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
 
+// --- Phase 1: Selective Bloom Post-Processing (graceful fallback if offline) ---
+let bloomComposer = null;
+let bloomPass = null;
+function initBloomPostProcessing() {
+  if (typeof THREE.EffectComposer === 'function' && typeof THREE.RenderPass === 'function' && typeof THREE.UnrealBloomPass === 'function') {
+    try {
+      bloomComposer = new THREE.EffectComposer(renderer);
+      const renderPass = new THREE.RenderPass(scene, camera);
+      bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth || 1280, window.innerHeight || 720), 0.34, 0.52, 0.84);
+      bloomComposer.addPass(renderPass);
+      bloomComposer.addPass(bloomPass);
+    } catch (_) {
+      bloomComposer = null;
+    }
+  }
+}
+initBloomPostProcessing();
+
+function renderGameFrame() {
+  if (bloomComposer) {
+    bloomComposer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+}
+
+// --- Phase 1 & 2: Soft Sprite VFX Textures & Hand-Painted Grass Foliage ---
+const vfxTextures = (() => {
+  function mkTex(sz, fn) {
+    const c = document.createElement('canvas');
+    c.width = sz; c.height = sz;
+    fn(c.getContext('2d'), sz);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+  const star = mkTex(128, (g, s) => {
+    const cx = s / 2, cy = s / 2;
+    const grd = g.createRadialGradient(cx, cy, 2, cx, cy, s * 0.48);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.28, 'rgba(255,245,180,0.85)');
+    grd.addColorStop(0.65, 'rgba(255,210,80,0.22)');
+    grd.addColorStop(1, 'rgba(255,180,0,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, s, s);
+    // Crisp 4-point storybook star flare
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(cx, cy - s * 0.46);
+    g.quadraticCurveTo(cx + s * 0.05, cy - s * 0.05, cx + s * 0.46, cy);
+    g.quadraticCurveTo(cx + s * 0.05, cy + s * 0.05, cx, cy + s * 0.46);
+    g.quadraticCurveTo(cx - s * 0.05, cy + s * 0.05, cx - s * 0.46, cy);
+    g.quadraticCurveTo(cx - s * 0.05, cy - s * 0.05, cx, cy - s * 0.46);
+    g.fill();
+  });
+  const glow = mkTex(128, (g, s) => {
+    const cx = s / 2, cy = s / 2;
+    const grd = g.createRadialGradient(cx, cy, 2, cx, cy, s * 0.48);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.35, 'rgba(255,255,255,0.65)');
+    grd.addColorStop(0.72, 'rgba(255,255,255,0.15)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, s, s);
+  });
+  const smoke = mkTex(128, (g, s) => {
+    const cx = s / 2, cy = s / 2;
+    const grd = g.createRadialGradient(cx, cy, 8, cx, cy, s * 0.46);
+    grd.addColorStop(0, 'rgba(255,255,255,0.82)');
+    grd.addColorStop(0.55, 'rgba(255,255,255,0.38)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, s, s);
+  });
+  const grass = mkTex(128, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    const blades = [
+      [26, 126, 12, 54, '#15803d', '#4ade80'],
+      [48, 126, 38, 34, '#16a34a', '#86efac'],
+      [66, 126, 74, 24, '#22c55e', '#bbf7d0'],
+      [88, 126, 108, 46, '#15803d', '#4ade80'],
+      [104, 126, 118, 68, '#166534', '#22c55e']
+    ];
+    blades.forEach(([x0, y0, x1, y1, c1, c2]) => {
+      const grd = g.createLinearGradient(x0, y0, x1, y1);
+      grd.addColorStop(0, c1); grd.addColorStop(1, c2);
+      g.fillStyle = grd;
+      g.beginPath();
+      g.moveTo(x0 - 9, y0);
+      g.quadraticCurveTo((x0 + x1) * 0.5 - 4, (y0 + y1) * 0.5, x1, y1);
+      g.quadraticCurveTo((x0 + x1) * 0.5 + 8, (y0 + y1) * 0.5, x0 + 9, y0);
+      g.closePath();
+      g.fill();
+    });
+  });
+  return { star, glow, smoke, grass };
+})();
+
+// --- Phase 2 & 3: Hand-Painted 2.5D Texture Loader (Backgrounds + Transparent Boss Sprites) ---
+const assetLoader = new THREE.TextureLoader();
+const worldBgTextures = {};
+const bossSpriteTextures = {};
+
+const WORLD_BG_FILES = {
+  MUSHROOM: './assets/bg_mushroom.jpg',
+  WATER:    './assets/bg_water.jpg',
+  FIRE:     './assets/bg_fire.jpg',
+  THUNDER:  './assets/bg_thunder.jpg',
+  ICE:      './assets/bg_ice.jpg',
+  SPACE:    './assets/bg_space.jpg'
+};
+const BOSS_SPRITE_FILES = {
+  MUSHROOM: './assets/boss_mushroom.png',
+  WATER:    './assets/boss_water.png',
+  FIRE:     './assets/boss_fire.png',
+  THUNDER:  './assets/boss_thunder.png',
+  ICE:      './assets/boss_ice.png',
+  SPACE:    './assets/boss_space.png'
+};
+
+Object.entries(WORLD_BG_FILES).forEach(([key, url]) => {
+  assetLoader.load(url, (tex) => {
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = maxAniso;
+    tex.wrapS = THREE.MirroredRepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(3, 1);
+    worldBgTextures[key] = tex;
+    if (parallaxState && parallaxState.theme === key && parallaxState.farMat) {
+      parallaxState.farMat.map = tex;
+      parallaxState.farMat.color.setHex(0xffffff);
+      parallaxState.farMat.needsUpdate = true;
+    }
+  }, undefined, () => {});
+});
+
+Object.entries(BOSS_SPRITE_FILES).forEach(([key, url]) => {
+  assetLoader.load(url, (tex) => {
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = maxAniso;
+    bossSpriteTextures[key] = tex;
+    if (typeof boss !== 'undefined' && boss && boss.theme === key && boss.mesh && boss.mesh.userData && boss.mesh.userData.bossShaderMat) {
+      boss.mesh.userData.bossShaderMat.uniforms.uMap.value = tex;
+      boss.mesh.userData.bossShaderMat.uniforms.uHasMap.value = 1.0;
+    }
+  }, undefined, () => {});
+});
+
+// --- Phase 2: Multi-Layer 2.5D Hand-Painted Parallax & Atmospheric Motes ---
+const parallaxGroup = new THREE.Group();
+scene.add(parallaxGroup);
+const parallaxState = {
+  theme: 'MUSHROOM',
+  farMesh: null,
+  farMat: null,
+  rayMesh: null,
+  rayMat: null,
+  motes: [],
+  fgGroup: null
+};
+
+const THEME_ATMO = {
+  MUSHROOM: { rayCol: 0xfff3b0, moteCols: [0xfef08a, 0x86efac, 0xffffff], fgCol: 0x0b2914, rayAlpha: 0.24 },
+  WATER:    { rayCol: 0x67e8f9, moteCols: [0xa5f3fc, 0x38bdf8, 0xffffff], fgCol: 0x062436, rayAlpha: 0.26 },
+  FIRE:     { rayCol: 0xff8c24, moteCols: [0xfde047, 0xf97316, 0xef4444], fgCol: 0x1c0806, rayAlpha: 0.22 },
+  THUNDER:  { rayCol: 0x7dd3fc, moteCols: [0xfef08a, 0x38bdf8, 0xe879f9], fgCol: 0x0b0a24, rayAlpha: 0.20 },
+  ICE:      { rayCol: 0x5eead4, moteCols: [0xe0f2fe, 0x7dd3fc, 0xffffff], fgCol: 0x082038, rayAlpha: 0.24 },
+  SPACE:    { rayCol: 0xe879f9, moteCols: [0xfde047, 0x67e8f9, 0xf472b6], fgCol: 0x0c0524, rayAlpha: 0.22 }
+};
+
+function setupParallaxBackdrop(theme) {
+  parallaxState.theme = theme || 'MUSHROOM';
+  while (parallaxGroup.children.length > 0) parallaxGroup.remove(parallaxGroup.children[0]);
+  parallaxState.motes = [];
+
+  const atmo = THEME_ATMO[parallaxState.theme] || THEME_ATMO.MUSHROOM;
+  const bgTex = worldBgTextures[parallaxState.theme] || skyTextures[parallaxState.theme] || skyTextures.MUSHROOM;
+
+  // Layer 1: Far Hand-Painted Backdrop Plane (Mirrored seamless horizontal parallax)
+  const farMat = new THREE.MeshBasicMaterial({
+    map: bgTex,
+    color: 0xffffff,
+    fog: false,
+    depthWrite: false
+  });
+  const farMesh = new THREE.Mesh(new THREE.PlaneGeometry(180, 44), farMat);
+  farMesh.position.set(0, 6.5, -24);
+  farMesh.renderOrder = -10;
+  parallaxGroup.add(farMesh);
+  parallaxState.farMesh = farMesh;
+  parallaxState.farMat = farMat;
+
+  // Layer 2: Soft Diagonal Sunbeams / Aurora / Nebula God-Rays Shader
+  const rayMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(atmo.rayCol) },
+      uAlpha: { value: atmo.rayAlpha }
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColor;
+      uniform float uAlpha;
+      varying vec2 vUv;
+      void main() {
+        float diag = vUv.x * 9.0 + vUv.y * 2.8;
+        float beam1 = pow(0.5 + 0.5 * sin(diag * 2.4 + uTime * 0.45), 3.0);
+        float beam2 = pow(0.5 + 0.5 * sin(diag * 4.1 - uTime * 0.32 + 1.7), 4.0);
+        float fadeY = smoothstep(0.08, 0.92, vUv.y) * (1.0 - smoothstep(0.88, 1.0, vUv.y));
+        float fadeX = smoothstep(0.0, 0.15, vUv.x) * (1.0 - smoothstep(0.85, 1.0, vUv.x));
+        float a = (beam1 * 0.65 + beam2 * 0.35) * fadeY * fadeX * uAlpha;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const rayMesh = new THREE.Mesh(new THREE.PlaneGeometry(58, 28), rayMat);
+  rayMesh.position.set(0, 7.5, -15);
+  parallaxGroup.add(rayMesh);
+  parallaxState.rayMesh = rayMesh;
+  parallaxState.rayMat = rayMat;
+
+  // Layer 3: Soft Glowing Atmospheric Motes (fireflies, bubbles, embers, stardust)
+  for (let i = 0; i < 32; i++) {
+    const col = atmo.moteCols[i % atmo.moteCols.length];
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: i % 3 === 0 ? vfxTextures.star : vfxTextures.glow,
+      color: col,
+      transparent: true,
+      opacity: 0.45 + Math.random() * 0.4,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false
+    }));
+    const sc = 0.24 + Math.random() * 0.42;
+    sp.scale.set(sc, sc, 1);
+    const ox = (Math.random() - 0.5) * 44;
+    const oy = -1.5 + Math.random() * 14.5;
+    const oz = -8 + Math.random() * 11;
+    sp.position.set(ox, oy, oz);
+    parallaxGroup.add(sp);
+    parallaxState.motes.push({ sprite: sp, ox, oy, oz, spd: 0.4 + Math.random() * 1.1, phase: Math.random() * 6.28, baseSc: sc });
+  }
+
+  // Layer 4: Subtle Foreground Depth Silhouettes (bottom corners scrolling faster for 2.5D depth)
+  const fgGroup = new THREE.Group();
+  const fgMat = new THREE.SpriteMaterial({
+    map: vfxTextures.grass,
+    color: atmo.fgCol,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false
+  });
+  for (let i = -3; i <= 14; i++) {
+    const tuft = new THREE.Sprite(fgMat);
+    const w = 2.6 + (Math.abs(i) % 3) * 0.85;
+    tuft.scale.set(w, w * 0.78, 1);
+    tuft.position.set(i * 13.5, -2.55, 3.6);
+    fgGroup.add(tuft);
+  }
+  parallaxGroup.add(fgGroup);
+  parallaxState.fgGroup = fgGroup;
+}
+
+function updateParallaxBackdrop(dt, camX, camY, time) {
+  if (parallaxState.farMesh) {
+    // Smooth horizontal parallax offset via UV repeat + camera tracking
+    parallaxState.farMesh.position.x = camX;
+    parallaxState.farMesh.position.y = camY * 0.45 + 4.8;
+    if (parallaxState.farMat && parallaxState.farMat.map) {
+      parallaxState.farMat.map.offset.x = (camX * 0.0085) % 2.0;
+    }
+  }
+  if (parallaxState.rayMesh && parallaxState.rayMat) {
+    parallaxState.rayMesh.position.x = camX;
+    parallaxState.rayMesh.position.y = camY * 0.6 + 5.2;
+    parallaxState.rayMat.uniforms.uTime.value = time;
+  }
+  if (parallaxState.fgGroup) {
+    parallaxState.fgGroup.position.x = -camX * 0.24;
+  }
+  for (let i = 0; i < parallaxState.motes.length; i++) {
+    const m = parallaxState.motes[i];
+    const driftY = parallaxState.theme === 'WATER' || parallaxState.theme === 'FIRE'
+      ? ((m.oy + time * m.spd * 1.1) % 15) - 1.5
+      : (parallaxState.theme === 'ICE'
+        ? 13.5 - ((m.oy + time * m.spd * 1.4) % 15)
+        : m.oy + Math.sin(time * m.spd + m.phase) * 0.85);
+    const driftX = camX + ((((m.ox - camX * 0.35 + Math.cos(time * 0.7 + m.phase) * 0.8) % 44) + 66) % 44) - 22;
+    m.sprite.position.set(driftX, driftY, m.oz);
+    const pulse = 0.78 + 0.32 * Math.sin(time * 3.2 + m.phase);
+    m.sprite.scale.set(m.baseSc * pulse, m.baseSc * pulse, 1);
+  }
+}
+
+// --- Phase 1: Dynamic Flame / Elemental Ribbon Trail behind Hero ---
+const HeroTrail3D = (() => {
+  const SEGMENTS = 18;
+  const positions = new Float32Array(SEGMENTS * 2 * 3);
+  const colors = new Float32Array(SEGMENTS * 2 * 3);
+  const indices = [];
+  for (let i = 0; i < SEGMENTS - 1; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, b, c, b, d, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.86,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    toneMapped: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+
+  const history = [];
+  const PALETTES = {
+    fire:   [new THREE.Color(0xfff59d), new THREE.Color(0xff7a12), new THREE.Color(0xd92600)],
+    leafy:  [new THREE.Color(0xeaffb0), new THREE.Color(0x4ade80), new THREE.Color(0x15803d)],
+    needle: [new THREE.Color(0xe0f2fe), new THREE.Color(0x38bdf8), new THREE.Color(0xf43f5e)],
+    bomby:  [new THREE.Color(0xfef08a), new THREE.Color(0xf97316), new THREE.Color(0xb91c1c)]
+  };
+
+  function reset(x, y) {
+    history.length = 0;
+    for (let i = 0; i < SEGMENTS; i++) history.push({ x, y });
+  }
+
+  function update(dt, p, visible) {
+    mesh.visible = !!visible;
+    if (!visible) return;
+    const cx = p.x - (p.facing || 1) * 0.25;
+    const cy = p.y + 0.78;
+    const spd = Math.hypot(p.vx || 0, p.vy || 0);
+    const active = spd > 1.8 || (p.dashTimer || 0) > 0 || (p.burstTimer || 0) > 0;
+
+    if (history.length === 0) reset(cx, cy);
+    history.unshift({ x: cx, y: cy });
+    if (history.length > SEGMENTS) history.pop();
+
+    // Gently pull older trail points backward when moving fast so it streams smoothly
+    const pal = PALETTES[typeof shopData !== 'undefined' ? shopData.selected : 'fire'] || PALETTES.fire;
+    const baseHalfW = ((p.dashTimer || 0) > 0 || (p.burstTimer || 0) > 0) ? 0.52 : (active ? 0.34 : 0.02);
+
+    const posAttr = geo.attributes.position;
+    const colAttr = geo.attributes.color;
+    const tmpCol = new THREE.Color();
+
+    for (let i = 0; i < SEGMENTS; i++) {
+      const pt = history[i];
+      const t = i / (SEGMENTS - 1);
+      const wave = Math.sin((STATE.time || 0) * 18 - i * 0.65) * 0.10 * t;
+      const hw = baseHalfW * Math.pow(1.0 - t, 1.35);
+
+      const prev = history[Math.max(0, i - 1)];
+      const next = history[Math.min(SEGMENTS - 1, i + 1)];
+      let dx = prev.x - next.x;
+      let dy = prev.y - next.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+
+      const x0 = pt.x + nx * hw;
+      const y0 = pt.y + ny * hw + wave;
+      const x1 = pt.x - nx * hw;
+      const y1 = pt.y - ny * hw + wave;
+
+      posAttr.setXYZ(i * 2,     x0, y0, -0.18 - t * 0.12);
+      posAttr.setXYZ(i * 2 + 1, x1, y1, -0.18 - t * 0.12);
+
+      if (t < 0.45) tmpCol.copy(pal[0]).lerp(pal[1], t / 0.45);
+      else tmpCol.copy(pal[1]).lerp(pal[2], (t - 0.45) / 0.55);
+      const fade = Math.pow(1.0 - t, 1.5) * (active ? 1.0 : 0.0);
+      colAttr.setXYZ(i * 2,     tmpCol.r * fade, tmpCol.g * fade, tmpCol.b * fade);
+      colAttr.setXYZ(i * 2 + 1, tmpCol.r * fade, tmpCol.g * fade, tmpCol.b * fade);
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+  }
+  return { update, reset };
+})();
+
+
 // Crisp 3-Band Cel-Shading Gradient Map (for props/bosses)
 const toonGradientMap = (() => {
   const data = new Uint8Array([
@@ -889,6 +1289,8 @@ function handleResize() {
 
   camera.updateProjectionMatrix();
   renderer.setSize(w, h, false);
+  if (bloomComposer) bloomComposer.setSize(w, h);
+  if (bloomPass) bloomPass.resolution.set(w, h);
 }
 
 // 3-Point Studio Lighting
@@ -1631,20 +2033,80 @@ function createGiantMushroomBg(x, y, z, scale = 1, capColor = 0xef4444) {
 
 function createPortal3D(x, y) {
   const pg = new THREE.Group();
-  const ringCols = [0xf43f5e, 0xf97316, 0xfacc15, 0x4ade80, 0x38bdf8, 0xa855f7];
-  const rings = [];
-  ringCols.forEach((col, idx) => {
-    const rMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(1.75 - idx * 0.22, 0.09, 12, 32),
-      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.8, roughness: 0.2 })
-    );
-    pg.add(rMesh); rings.push(rMesh);
+  const vortexUniforms = { uTime: { value: 0 } };
+  const vortexMat = new THREE.ShaderMaterial({
+    uniforms: vortexUniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv * 2.0 - 1.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      vec3 rainbow(float t) {
+        return 0.55 + 0.45 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67)));
+      }
+      void main() {
+        float r = length(vUv);
+        if (r > 1.0) discard;
+        float a = atan(vUv.y, vUv.x);
+        float swirl = a * 2.0 + 7.5 * (1.0 - r) - uTime * 4.2;
+        float arms = 0.5 + 0.5 * sin(swirl * 2.0);
+        vec3 col = rainbow(r * 1.15 - uTime * 0.55 + a / 6.28318);
+        col = mix(col, vec3(0.18, 0.92, 1.0), smoothstep(0.68, 0.96, r) * 0.72);
+        col += vec3(0.95, 0.98, 1.0) * smoothstep(0.32, 0.0, r) * 1.15;
+        col *= (0.72 + 0.42 * arms);
+        // Crackling electric outer rim
+        float rim = smoothstep(0.76, 0.90, r) * (1.0 - smoothstep(0.92, 1.0, r));
+        float spark = 0.5 + 0.5 * sin(a * 12.0 + uTime * 10.0);
+        col += vec3(0.55, 0.95, 1.0) * rim * (0.8 + 0.7 * spark);
+        float alpha = smoothstep(1.0, 0.86, r);
+        gl_FragColor = vec4(col, alpha * 0.96);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    toneMapped: false
   });
-  pg.add(new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 14), new THREE.MeshBasicMaterial({ color: 0xffffff })));
-  pg.add(new THREE.PointLight(0x38bdf8, 2.5, 11));
+  const vortexDisc = new THREE.Mesh(new THREE.CircleGeometry(2.15, 48), vortexMat);
+  pg.add(vortexDisc);
+
+  // Outer glowing energy halo
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: vfxTextures.glow,
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  }));
+  halo.scale.set(6.2, 6.2, 1);
+  halo.position.z = -0.15;
+  pg.add(halo);
+
+  // 8 Orbiting Floating Stones around Portal Rim (like trailer.mp4 00:03!)
+  const rockMat = makeToonMat(0x475569, { emissive: 0x1e293b, emissiveIntensity: 0.25 });
+  const rings = [];
+  for (let i = 0; i < 8; i++) {
+    const pivot = new THREE.Group();
+    const ang = (i / 8) * Math.PI * 2;
+    const rad = 2.22 + (i % 2) * 0.28;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + (i % 3) * 0.06, 0), rockMat);
+    rock.position.set(Math.cos(ang) * rad, Math.sin(ang) * rad, (i % 2 === 0 ? 0.18 : -0.18));
+    addSmoothOutline(rock, 0.022, 0x0f172a);
+    pivot.add(rock);
+    pg.add(pivot);
+    rings.push(pivot);
+  }
+  pg.add(new THREE.PointLight(0x38bdf8, 2.8, 13));
   pg.position.set(x, y, 0);
   worldGroup.add(pg);
-  return { x, y, r: 1.8, group: pg, rings };
+  return { x, y, r: 1.9, group: pg, rings, vortexUniforms };
 }
 
 // --- Boss Procedural Textures & Ornate Builders (Matched to 6 Boss Concept Arts) ---
@@ -1762,577 +2224,160 @@ function buildOrnateCrown(goldMat, gemMat, radius = 0.78, points = 5, height = 0
 
 function createBoss3D(theme) {
   const g = new THREE.Group();
-  let body = null;
-  let crown = new THREE.Group();
-  let baseEmissive = 0x331111;
-  let armL = null, armR = null, spinPart = null;
 
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x92400e, emissiveIntensity: 0.28, metalness: 0.78, roughness: 0.22 });
-  const darkMouthMat = new THREE.MeshBasicMaterial({ color: 0x240707, toneMapped: false });
-  const toothMat = new THREE.MeshBasicMaterial({ color: 0xfff8eb, toneMapped: false });
+  const BOSS_CFG = {
+    MUSHROOM: { size: 5.5, yOff: 2.75, glow: 0xc084fc, ring: 0xa855f7, rage: 0x84cc16, emissive: 0x3a2414 },
+    WATER:    { size: 5.8, yOff: 2.85, glow: 0x00e5ff, ring: 0x38bdf8, rage: 0x22d3ee, emissive: 0x0a3b5c },
+    FIRE:     { size: 5.9, yOff: 2.90, glow: 0xff6b00, ring: 0xf97316, rage: 0xef4444, emissive: 0x7c2d12 },
+    THUNDER:  { size: 5.8, yOff: 2.85, glow: 0x38bdf8, ring: 0xfacc15, rage: 0x00e5ff, emissive: 0x262268 },
+    ICE:      { size: 5.8, yOff: 2.85, glow: 0x7dd3fc, ring: 0xbae6fd, rage: 0x38bdf8, emissive: 0x075985 },
+    SPACE:    { size: 6.2, yOff: 3.05, glow: 0xe879f9, ring: 0xf472b6, rage: 0x00f0ff, emissive: 0x3b0764 }
+  };
+  const cfg = BOSS_CFG[theme] || BOSS_CFG.MUSHROOM;
 
-  if (theme === 'MUSHROOM') {
-    // --- Boss 1: Mushroom King (matches 1000062690.jpg) ---
-    baseEmissive = 0x3a2414;
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0xf2dfc0, emissive: baseEmissive, emissiveIntensity: 0.18, roughness: 0.55 });
-    const capMat = new THREE.MeshStandardMaterial({ color: 0xd62828, emissive: 0x6b1111, emissiveIntensity: 0.22, roughness: 0.30 });
-    const spotMat = new THREE.MeshStandardMaterial({ color: 0xf7ecd5, roughness: 0.45 });
-    const gillMat = new THREE.MeshStandardMaterial({ map: bossTextures.mushGills, roughness: 0.7 });
-    const capeMat = new THREE.MeshStandardMaterial({ color: 0x6d28d9, emissive: 0x3b0764, emissiveIntensity: 0.28, roughness: 0.5 });
-    const gemMat = new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0xa855f7, emissiveIntensity: 1.1, roughness: 0.15 });
-
-    // Plump muscular mushroom torso
-    body = new THREE.Mesh(new THREE.SphereGeometry(1.18, 22, 18), stemMat);
-    body.scale.set(1.06, 1.18, 0.96); body.position.y = 1.54; body.castShadow = true;
-    addSmoothOutline(body, 0.055, 0x2a1408);
-
-    // Stout stompy legs with toes
-    [-0.58, 0.58].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 0.78, 12), stemMat);
-      leg.position.set(lx, 0.40, 0.05);
-      addSmoothOutline(leg, 0.042, 0x2a1408);
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), stemMat);
-      foot.scale.set(1.05, 0.58, 1.25); foot.position.set(lx, 0.14, 0.18);
-      addSmoothOutline(foot, 0.038, 0x2a1408);
-      g.add(leg, foot);
-    });
-
-    // Muscular arms with spiked golden wrist bracers & chunky fists
-    [[-1, 'L'], [1, 'R']].forEach(([dir, side]) => {
-      const arm = new THREE.Group();
-      arm.position.set(dir * 1.28, 1.88, 0.12);
-      const bicep = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), stemMat);
-      bicep.scale.set(1.15, 0.9, 0.95); bicep.position.set(dir * 0.24, -0.08, 0);
-      addSmoothOutline(bicep, 0.038, 0x2a1408);
-      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.92, 12), stemMat);
-      forearm.position.set(dir * 0.56, -0.45, 0.14); forearm.rotation.z = -dir * 0.52;
-      addSmoothOutline(forearm, 0.038, 0x2a1408);
-      const bracer = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.40, 0.30, 12), goldMat);
-      bracer.position.set(dir * 0.74, -0.66, 0.22); bracer.rotation.z = -dir * 0.52;
-      addSmoothOutline(bracer, 0.028, 0x2a1408);
-      for (let s = 0; s < 5; s++) {
-        const a = (s / 5) * Math.PI * 2;
-        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 5), goldMat);
-        sp.position.set(Math.cos(a) * 0.44, 0, Math.sin(a) * 0.44);
-        sp.rotation.z = -Math.PI / 2; sp.rotation.y = -a;
-        bracer.add(sp);
+  // Custom 2.5D Hybrid Hand-Painted Boss Shader (supports Hit-Flash, Phase-2 Rage Rim & Smooth Flip)
+  const loadedTex = bossSpriteTextures[theme] || null;
+  const fallbackTex = vfxTextures.glow;
+  const bossShaderMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: loadedTex || fallbackTex },
+      uHasMap: { value: loadedTex ? 1.0 : 0.0 },
+      uHitFlash: { value: 0.0 },
+      uPhase2: { value: 0.0 },
+      uTime: { value: 0.0 },
+      uFlipX: { value: 1.0 },
+      uRageColor: { value: new THREE.Color(cfg.rage) }
+    },
+    vertexShader: `
+      uniform float uTime;
+      uniform float uPhase2;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        // Subtle organic breathing & cape/aura sway along upper silhouette
+        float upper = smoothstep(0.15, 0.95, uv.y);
+        pos.x += sin(uTime * (2.6 + uPhase2 * 2.4) + uv.y * 3.5) * 0.06 * upper;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
       }
-      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.40, 12, 10), stemMat);
-      fist.scale.set(1.08, 0.95, 1.05); fist.position.set(dir * 0.94, -0.84, 0.32);
-      addSmoothOutline(fist, 0.04, 0x2a1408);
-      arm.add(bicep, forearm, bracer, fist);
-      if (side === 'L') armL = arm; else armR = arm;
-    });
-
-    // Royal purple cape + two golden mushroom shoulder clasps
-    const cape = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.75, 2.25, 14, 1, true, Math.PI * 0.65, Math.PI * 0.7), capeMat);
-    cape.position.set(0, 1.38, -0.22);
-    cape.material.side = THREE.DoubleSide;
-    [-0.92, 0.92].forEach(cx => {
-      const clasp = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 12), goldMat);
-      clasp.rotation.x = Math.PI / 2; clasp.position.set(cx, 2.02, 0.88);
-      addSmoothOutline(clasp, 0.024, 0x2a1408);
-      g.add(clasp);
-    });
-
-    // Giant domed scarlet mushroom cap + ribbed gill underside + organic bumpy spots
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(2.25, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.54), capMat);
-    cap.scale.set(1.06, 0.86, 1.02); cap.position.y = 2.52; cap.castShadow = true;
-    addSmoothOutline(cap, 0.06, 0x3b0909);
-    const gills = new THREE.Mesh(new THREE.CircleGeometry(2.28, 24), gillMat);
-    gills.rotation.x = Math.PI / 2; gills.position.y = 2.66;
-
-    [[0, 3.92, 1.32, 0.42], [-1.38, 3.35, 1.38, 0.38], [1.38, 3.35, 1.38, 0.38],
-     [-1.92, 3.05, 0.15, 0.34], [1.92, 3.05, 0.15, 0.34], [-0.85, 4.02, 0.45, 0.32],
-     [0.92, 3.98, 0.40, 0.34], [0, 3.78, -1.45, 0.40]].forEach(([sx, sy, sz, sr]) => {
-      const sp = new THREE.Mesh(new THREE.SphereGeometry(sr, 10, 8), spotMat);
-      sp.scale.set(1.15, 0.55, 0.85); sp.position.set(sx, sy, sz);
-      addSmoothOutline(sp, 0.025, 0x5c2010);
-      g.add(sp);
-    });
-
-    // Fierce angry brow, glowing yellow eyes, roaring fanged mouth
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe047, toneMapped: false });
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), eyeMat);
-    const eyeR = eyeL.clone();
-    eyeL.scale.set(1.15, 0.82, 0.6); eyeR.scale.set(1.15, 0.82, 0.6);
-    eyeL.position.set(-0.46, 2.10, 1.06); eyeR.position.set(0.46, 2.10, 1.06);
-    const browL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.26), stemMat);
-    const browR = browL.clone();
-    browL.position.set(-0.45, 2.34, 1.10); browL.rotation.z = -0.34;
-    browR.position.set(0.45, 2.34, 1.10); browR.rotation.z = 0.34;
-    addSmoothOutline(browL, 0.028, 0x2a1408); addSmoothOutline(browR, 0.028, 0x2a1408);
-
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.48, 0.22), darkMouthMat);
-    mouth.position.set(0, 1.54, 1.10);
-    [-0.36, -0.12, 0.12, 0.36].forEach(tx => {
-      const topT = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 5), toothMat);
-      topT.rotation.x = Math.PI; topT.position.set(tx, 1.70, 1.18);
-      const botT = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 5), toothMat);
-      botT.position.set(tx * 0.9, 1.38, 1.18);
-      g.add(topT, botT);
-    });
-
-    // Ornate 5-point gold crown with purple gems
-    crown = buildOrnateCrown(goldMat, gemMat, 0.86, 5, 0.82, 0x2a1408);
-    crown.position.y = 4.46;
-
-    g.add(body, armL, armR, cape, cap, gills, eyeL, eyeR, browL, browR, mouth, crown);
-    const bossGlow = new THREE.PointLight(0xc084fc, 2.2, 13); bossGlow.position.set(0, 2.2, 2.4); g.add(bossGlow);
-
-  } else if (theme === 'WATER') {
-    // --- Boss 2: Sea Serpent / Leviathan King (matches 1000062691.jpg) ---
-    baseEmissive = 0x0a3b5c;
-    const scaleMat = new THREE.MeshStandardMaterial({ map: bossTextures.seaScales, color: 0x38bdf8, emissive: baseEmissive, emissiveIntensity: 0.30, roughness: 0.26, metalness: 0.22 });
-    const bellyMat = new THREE.MeshStandardMaterial({ color: 0x5eead4, emissive: 0x0f766e, emissiveIntensity: 0.24, roughness: 0.32 });
-    const crysMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x00d8ff, emissiveIntensity: 0.95, roughness: 0.12 });
-    const finMat = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x0d9488, emissiveIntensity: 0.45, roughness: 0.25 });
-
-    // Muscular scaled torso + segmented teal belly + aquatic tail
-    body = new THREE.Mesh(new THREE.CylinderGeometry(1.26, 0.78, 2.42, 16), scaleMat);
-    body.position.y = 1.48; body.castShadow = true;
-    addSmoothOutline(body, 0.055, 0x061d33);
-    for (let i = 0; i < 4; i++) {
-      const seg = new THREE.Mesh(new THREE.SphereGeometry(0.76 - i * 0.06, 12, 10), bellyMat);
-      seg.scale.set(1.05, 0.42, 0.55); seg.position.set(0, 2.15 - i * 0.48, 0.72 - i * 0.05);
-      addSmoothOutline(seg, 0.025, 0x061d33);
-      g.add(seg);
-    }
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.82, 2.1, 12), scaleMat);
-    tail.position.set(0, 0.42, -1.05); tail.rotation.x = -1.18;
-    addSmoothOutline(tail, 0.045, 0x061d33);
-
-    // Dorsal spine fins down the back
-    for (let i = 0; i < 4; i++) {
-      const df = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.95 - i * 0.12, 4), finMat);
-      df.position.set(0, 3.25 - i * 0.55, -0.82 - i * 0.08); df.rotation.x = -0.65;
-      addSmoothOutline(df, 0.025, 0x061d33);
-      g.add(df);
-    }
-
-    // Draconic sea-serpent head with snout, roaring fanged jaw & flared cheek gill fins
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.88, 16, 14), scaleMat);
-    head.scale.set(1.08, 0.92, 1.15); head.position.set(0, 2.94, 0.25);
-    addSmoothOutline(head, 0.045, 0x061d33);
-    const snout = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.48, 0.85), scaleMat);
-    snout.position.set(0, 2.90, 0.96);
-    addSmoothOutline(snout, 0.032, 0x061d33);
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.28, 0.75), bellyMat);
-    jaw.position.set(0, 2.48, 0.94); jaw.rotation.x = 0.22;
-    addSmoothOutline(jaw, 0.028, 0x061d33);
-    const maw = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 0.45), darkMouthMat);
-    maw.position.set(0, 2.68, 0.98);
-    [-0.32, -0.14, 0.14, 0.32].forEach(fx => {
-      const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.22, 5), toothMat);
-      f1.rotation.x = Math.PI; f1.position.set(fx, 2.74, 1.32);
-      const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.18, 5), toothMat);
-      f2.position.set(fx * 0.88, 2.58, 1.28);
-      g.add(f1, f2);
-    });
-    // Flared gill fins on cheeks
-    [-1, 1].forEach(dir => {
-      for (let k = 0; k < 2; k++) {
-        const fin = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.05 - k * 0.2, 4), finMat);
-        fin.position.set(dir * (0.98 + k * 0.12), 2.98 - k * 0.28, 0.18);
-        fin.rotation.z = -dir * (1.15 + k * 0.28);
-        addSmoothOutline(fin, 0.025, 0x061d33);
-        g.add(fin);
-      }
-    });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd43b, toneMapped: false });
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), eyeMat);
-    const eyeR = eyeL.clone();
-    eyeL.position.set(-0.42, 3.10, 1.04); eyeR.position.set(0.42, 3.10, 1.04);
-
-    // Crystal-encrusted shoulders & webbed clawed arms
-    [[-1, 'L'], [1, 'R']].forEach(([dir, side]) => {
-      const arm = new THREE.Group(); arm.position.set(dir * 1.42, 2.30, 0.05);
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), scaleMat);
-      pauldron.scale.set(1.15, 0.85, 1.0);
-      addSmoothOutline(pauldron, 0.04, 0x061d33);
-      arm.add(pauldron);
-      [[0.12, 0.62, 0, 0.34, 1.38, 0.42], [0.46, 0.42, 0.16, 0.26, 1.05, 0.82], [-0.12, 0.52, -0.22, 0.24, 0.95, 0.22]].forEach(([cx, cy, cz, cr, ch, rz]) => {
-        const crMesh = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 6), crysMat);
-        crMesh.position.set(dir * cx, cy, cz); crMesh.rotation.z = -dir * rz;
-        addSmoothOutline(crMesh, 0.028, 0x061d33);
-        arm.add(crMesh);
-      });
-      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.45, 10), scaleMat);
-      limb.position.set(dir * 0.44, -0.62, 0.22); limb.rotation.z = -dir * 0.34;
-      addSmoothOutline(limb, 0.038, 0x061d33);
-      const clawHand = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 10), scaleMat);
-      clawHand.position.set(dir * 0.70, -1.26, 0.36);
-      addSmoothOutline(clawHand, 0.035, 0x061d33);
-      for (let c = -1; c <= 1; c++) {
-        const cl = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.36, 5), toothMat);
-        cl.position.set(dir * 0.72 + c * 0.14, -1.56, 0.46); cl.rotation.x = Math.PI + 0.25;
-        arm.add(cl);
-      }
-      arm.add(limb, clawHand);
-      if (side === 'L') armL = arm; else armR = arm;
-    });
-
-    crown = buildOrnateCrown(goldMat, crysMat, 0.82, 5, 0.86, 0x061d33);
-    crown.position.set(0, 3.84, 0.26);
-
-    g.add(body, tail, head, snout, jaw, maw, eyeL, eyeR, armL, armR, crown);
-    const bossGlow = new THREE.PointLight(0x00e5ff, 2.4, 14); bossGlow.position.set(0, 2.4, 2.5); g.add(bossGlow);
-
-  } else if (theme === 'FIRE') {
-    // --- Boss 3: Magma Golem King (matches 1000062692.jpg) ---
-    baseEmissive = 0x7c2d12;
-    const rockMat = new THREE.MeshStandardMaterial({ map: bossTextures.magmaRock, color: 0x5c4b4e, emissive: baseEmissive, emissiveIntensity: 0.45, roughness: 0.52, metalness: 0.15 });
-    const lavaMat = new THREE.MeshStandardMaterial({ color: 0xff8c00, emissive: 0xff5500, emissiveIntensity: 1.35, roughness: 0.15 });
-    const amberCrysMat = new THREE.MeshStandardMaterial({ color: 0xffb703, emissive: 0xff6b00, emissiveIntensity: 1.15, roughness: 0.12 });
-
-    // Hulking cracked volcanic torso with glowing magma abs
-    body = new THREE.Mesh(new THREE.DodecahedronGeometry(1.42, 1), rockMat);
-    body.scale.set(1.18, 1.14, 0.94); body.position.y = 1.82; body.castShadow = true;
-    addSmoothOutline(body, 0.06, 0x1a0804);
-    const coreGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.88, 1), lavaMat);
-    coreGlow.position.set(0, 1.78, 0.72); coreGlow.scale.set(0.88, 1.02, 0.35);
-
-    [-0.68, 0.68].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), rockMat);
-      leg.scale.set(1.0, 1.35, 1.0); leg.position.set(lx, 0.56, 0);
-      addSmoothOutline(leg, 0.045, 0x1a0804);
-      g.add(leg);
-    });
-
-    // Huge amber crystal shoulders + giant magma-cracked boulder fists
-    [[-1, 'L'], [1, 'R']].forEach(([dir, side]) => {
-      const arm = new THREE.Group(); arm.position.set(dir * 1.62, 2.25, 0.10);
-      const shoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.72, 0), rockMat);
-      addSmoothOutline(shoulder, 0.045, 0x1a0804);
-      arm.add(shoulder);
-      [[0.15, 0.72, 0, 0.38, 1.48, 0.42], [0.52, 0.48, 0.18, 0.30, 1.15, 0.85], [-0.15, 0.56, -0.20, 0.26, 0.98, 0.18]].forEach(([cx, cy, cz, cr, ch, rz]) => {
-        const crMesh = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 5), amberCrysMat);
-        crMesh.position.set(dir * cx, cy, cz); crMesh.rotation.z = -dir * rz;
-        addSmoothOutline(crMesh, 0.03, 0x3b1204);
-        arm.add(crMesh);
-      });
-      const forearm = new THREE.Mesh(new THREE.DodecahedronGeometry(0.56, 0), rockMat);
-      forearm.scale.set(0.9, 1.25, 0.95); forearm.position.set(dir * 0.28, -0.62, 0.20);
-      addSmoothOutline(forearm, 0.045, 0x1a0804);
-      const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.76, 0), rockMat);
-      fist.position.set(dir * 0.44, -1.32, 0.40);
-      addSmoothOutline(fist, 0.052, 0x1a0804);
-      arm.add(forearm, fist);
-      if (side === 'L') armL = arm; else armR = arm;
-    });
-
-    // Volcanic roaring golem head with furnace jaw & stone fangs
-    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.92, 0), rockMat);
-    head.scale.set(1.12, 0.98, 1.02); head.position.set(0, 3.04, 0.22);
-    addSmoothOutline(head, 0.048, 0x1a0804);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe44d, toneMapped: false });
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), eyeMat);
-    const eyeR = eyeL.clone();
-    eyeL.scale.set(1.2, 0.78, 0.6); eyeR.scale.set(1.2, 0.78, 0.6);
-    eyeL.position.set(-0.36, 3.16, 0.94); eyeR.position.set(0.36, 3.16, 0.94);
-    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.44, 0.28), lavaMat);
-    mouth.position.set(0, 2.68, 0.88);
-    [-0.32, 0.32].forEach(fx => {
-      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 5), rockMat);
-      fang.position.set(fx, 2.54, 1.02);
-      g.add(fang);
-    });
-
-    // Ornate gold crown + roaring crown flame
-    crown = buildOrnateCrown(goldMat, amberCrysMat, 0.88, 5, 0.85, 0x1a0804);
-    const cFlame = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.25, 7), lavaMat);
-    cFlame.position.y = 0.65; crown.add(cFlame);
-    crown.position.set(0, 3.92, 0.20);
-
-    g.add(body, coreGlow, armL, armR, head, eyeL, eyeR, mouth, crown);
-    const bossGlow = new THREE.PointLight(0xff6b00, 2.8, 15); bossGlow.position.set(0, 2.2, 2.5); g.add(bossGlow);
-
-  } else if (theme === 'THUNDER') {
-    // --- Boss 4: Storm Knight / Volt Emperor (matches 1000062693.jpg) ---
-    baseEmissive = 0x262268;
-    const armorMat = new THREE.MeshStandardMaterial({ color: 0x3b3596, emissive: baseEmissive, emissiveIntensity: 0.32, metalness: 0.62, roughness: 0.25 });
-    const voltMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x00d8ff, emissiveIntensity: 1.25, roughness: 0.12 });
-    const capeMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0x2e1065, emissiveIntensity: 0.32, side: THREE.DoubleSide });
-
-    // Armored knight breastplate + golden chest lightning emblem + gold belt
-    body = new THREE.Mesh(new THREE.CylinderGeometry(1.24, 0.92, 2.08, 12), armorMat);
-    body.position.y = 1.72; body.castShadow = true;
-    addSmoothOutline(body, 0.052, 0x0f0c29);
-    const chestTrim = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.09, 8, 16), goldMat);
-    chestTrim.rotation.x = Math.PI / 2; chestTrim.position.y = 2.45;
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 0.98, 0.26, 12), goldMat);
-    belt.position.y = 1.08;
-    const chestBolt = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), goldMat);
-    chestBolt.position.set(0, 1.92, 1.12); chestBolt.scale.set(0.65, 1.28, 0.32);
-    const cape = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.9, 2.35, 12, 1, true, Math.PI * 0.62, Math.PI * 0.76), capeMat);
-    cape.position.set(0, 1.48, -0.25);
-
-    [-0.54, 0.54].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 1.0, 10), armorMat);
-      leg.position.set(lx, 0.52, 0); addSmoothOutline(leg, 0.038, 0x0f0c29);
-      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 8), goldMat);
-      knee.position.set(lx, 0.76, 0.32);
-      g.add(leg, knee);
-    });
-
-    // Armored helm + dark visor + glowing crimson eyes
-    const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.70, 0.76, 0.98, 12), armorMat);
-    helm.position.set(0, 3.10, 0.08); addSmoothOutline(helm, 0.042, 0x0f0c29);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.48, 0.36), new THREE.MeshBasicMaterial({ color: 0x090714, toneMapped: false }));
-    visor.position.set(0, 3.06, 0.60);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff1e42, toneMapped: false });
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), eyeMat);
-    const eyeR = eyeL.clone();
-    eyeL.scale.set(1.35, 0.72, 0.6); eyeR.scale.set(1.35, 0.72, 0.6);
-    eyeL.position.set(-0.24, 3.10, 0.79); eyeR.position.set(0.24, 3.10, 0.79);
-
-    // Twin Back-Mounted Brass Tesla Coils with Stacked Rings + Glowing Electric Orbs
-    [-1.18, 1.18].forEach(tx => {
-      const coil = new THREE.Group();
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 1.95, 10), goldMat);
-      coil.add(rod);
-      for (let r = 0; r < 4; r++) {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28 - r * 0.03, 0.06, 8, 14), goldMat);
-        ring.rotation.x = Math.PI / 2; ring.position.y = -0.35 + r * 0.34;
-        coil.add(ring);
-      }
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), voltMat);
-      orb.position.y = 1.05;
-      coil.add(orb);
-      coil.position.set(tx, 3.15, -0.55);
-      coil.rotation.z = tx < 0 ? 0.36 : -0.36;
-      g.add(coil);
-    });
-
-    // Gold-trimmed crystal pauldrons + Crescent Lightning Staff
-    [[-1, 'L'], [1, 'R']].forEach(([dir, side]) => {
-      const arm = new THREE.Group(); arm.position.set(dir * 1.48, 2.38, 0.05);
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), armorMat);
-      pauldron.scale.set(1.18, 0.82, 1.02); addSmoothOutline(pauldron, 0.04, 0x0f0c29);
-      const pTrim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.08, 8, 16), goldMat);
-      pTrim.rotation.x = Math.PI / 2; pTrim.position.y = -0.18;
-      arm.add(pauldron, pTrim);
-      [[0.12, 0.65, 0, 0.32, 1.25, 0.45], [0.42, 0.44, 0.16, 0.24, 0.95, 0.85]].forEach(([cx, cy, cz, cr, ch, rz]) => {
-        const crMesh = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 5), voltMat);
-        crMesh.position.set(dir * cx, cy, cz); crMesh.rotation.z = -dir * rz;
-        arm.add(crMesh);
-      });
-      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 1.28, 10), armorMat);
-      limb.position.set(dir * 0.36, -0.52, 0.18); limb.rotation.z = -dir * 0.32;
-      addSmoothOutline(limb, 0.035, 0x0f0c29);
-      arm.add(limb);
-      if (side === 'L') {
-        // Ornate Golden Crescent Lightning Staff
-        const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 3.65, 8), goldMat);
-        staff.position.set(-0.78, 0.05, 0.36);
-        const crescent = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.095, 8, 18, Math.PI * 1.45), goldMat);
-        crescent.position.set(-0.78, 2.02, 0.36); crescent.rotation.z = Math.PI * 0.78;
-        const staffOrb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), voltMat);
-        staffOrb.position.set(-0.78, 2.02, 0.36);
-        const topShard = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.68, 5), voltMat);
-        topShard.position.set(-0.78, 2.75, 0.36);
-        arm.add(staff, crescent, staffOrb, topShard);
-        armL = arm;
-      } else {
-        const sparkHand = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), voltMat);
-        sparkHand.position.set(0.58, -1.08, 0.32);
-        arm.add(sparkHand);
-        armR = arm;
-      }
-    });
-
-    // Jagged Golden Lightning-Bolt Crown
-    crown = buildOrnateCrown(goldMat, voltMat, 0.80, 5, 1.05, 0x0f0c29);
-    crown.position.set(0, 3.80, 0.08);
-
-    g.add(body, chestTrim, belt, chestBolt, cape, helm, visor, eyeL, eyeR, armL, armR, crown);
-    const bossGlow = new THREE.PointLight(0x00e5ff, 2.6, 15); bossGlow.position.set(0, 2.5, 2.6); g.add(bossGlow);
-
-  } else if (theme === 'ICE') {
-    // --- Boss 5: Frost Titan / Ice King (matches 1000062694.jpg) ---
-    baseEmissive = 0x075985;
-    const iceMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: baseEmissive, emissiveIntensity: 0.34, roughness: 0.14, metalness: 0.18 });
-    const frostMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 0.65, roughness: 0.12 });
-
-    // Faceted glacial crystal torso
-    body = new THREE.Mesh(new THREE.DodecahedronGeometry(1.38, 1), iceMat);
-    body.scale.set(1.16, 1.18, 0.94); body.position.y = 1.82; body.castShadow = true;
-    addSmoothOutline(body, 0.055, 0x082f49);
-
-    [-0.62, 0.62].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.DodecahedronGeometry(0.54, 0), iceMat);
-      leg.scale.set(0.96, 1.38, 0.96); leg.position.set(lx, 0.58, 0);
-      addSmoothOutline(leg, 0.042, 0x082f49);
-      g.add(leg);
-    });
-
-    // Glacial head + iconic sculpted icicle beard & bushy frosted mustache + glowing golden eyes
-    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.84, 0), iceMat);
-    head.position.set(0, 3.08, 0.16); addSmoothOutline(head, 0.045, 0x082f49);
-    // Layered icicle beard
-    [[-0.36, 2.48, 0.66, 0.24, 0.82, 0.25], [0, 2.34, 0.76, 0.30, 1.12, 0], [0.36, 2.48, 0.66, 0.24, 0.82, -0.25]].forEach(([bx, by, bz, br, bh, rz]) => {
-      const shard = new THREE.Mesh(new THREE.ConeGeometry(br, bh, 5), frostMat);
-      shard.position.set(bx, by, bz); shard.rotation.x = Math.PI; shard.rotation.z = rz;
-      addSmoothOutline(shard, 0.025, 0x0c4a6e);
-      g.add(shard);
-    });
-    // Bushy icy mustache
-    [-1, 1].forEach(dir => {
-      const stache = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.72, 5), frostMat);
-      stache.position.set(dir * 0.36, 2.86, 0.86); stache.rotation.z = -dir * 1.32;
-      addSmoothOutline(stache, 0.024, 0x0c4a6e);
-      g.add(stache);
-    });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffe44d, toneMapped: false });
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), eyeMat);
-    const eyeR = eyeL.clone();
-    eyeL.position.set(-0.30, 3.18, 0.84); eyeR.position.set(0.30, 3.18, 0.84);
-
-    // Spiked ice crystal shoulders + hanging icicles + swirling blizzard vortex
-    [[-1, 'L'], [1, 'R']].forEach(([dir, side]) => {
-      const arm = new THREE.Group(); arm.position.set(dir * 1.54, 2.32, 0.05);
-      const shoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.68, 0), iceMat);
-      addSmoothOutline(shoulder, 0.044, 0x082f49);
-      arm.add(shoulder);
-      [[0.16, 0.76, 0, 0.34, 1.52, 0.45], [0.54, 0.48, 0.14, 0.26, 1.12, 0.88]].forEach(([cx, cy, cz, cr, ch, rz]) => {
-        const sp = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 5), frostMat);
-        sp.position.set(dir * cx, cy, cz); sp.rotation.z = -dir * rz;
-        addSmoothOutline(sp, 0.026, 0x082f49);
-        arm.add(sp);
-      });
-      const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.62, 0), iceMat);
-      fist.position.set(dir * 0.38, side === 'L' ? -1.02 : -0.68, 0.30);
-      addSmoothOutline(fist, 0.044, 0x082f49);
-      const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.62, 5), frostMat);
-      icicle.rotation.x = Math.PI; icicle.position.set(dir * 0.36, -1.28, 0.24);
-      arm.add(fist, icicle);
-      if (side === 'R') {
-        spinPart = new THREE.Group();
-        spinPart.position.set(0.62, 0.36, 0.48);
-        const v1 = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.075, 8, 24), frostMat);
-        v1.rotation.x = Math.PI / 2.6;
-        const v2 = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.06, 8, 20), frostMat);
-        v2.rotation.x = Math.PI / 2.4; v2.position.y = 0.28;
-        spinPart.add(v1, v2);
-        for (let k = 0; k < 5; k++) {
-          const a = (k / 5) * Math.PI * 2;
-          const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), frostMat);
-          sh.position.set(Math.cos(a) * 0.85, 0.18, Math.sin(a) * 0.85);
-          spinPart.add(sh);
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uHasMap;
+      uniform float uHitFlash;
+      uniform float uPhase2;
+      uniform float uTime;
+      uniform float uFlipX;
+      uniform vec3 uRageColor;
+      varying vec2 vUv;
+      void main() {
+        vec2 uv = vUv;
+        if (uFlipX < 0.0) uv.x = 1.0 - uv.x;
+        vec4 tex = texture2D(uMap, uv);
+        if (tex.a < 0.06) discard;
+        vec3 col = tex.rgb;
+        // Phase 2 energetic rim & pulsing intensity
+        if (uPhase2 > 0.01) {
+          float pulse = 0.5 + 0.5 * sin(uTime * 8.0);
+          float edge = 1.0 - smoothstep(0.15, 0.55, tex.a);
+          col = mix(col, col * 1.18 + uRageColor * (0.18 + 0.16 * pulse), uPhase2 * 0.65);
+          col += uRageColor * edge * uPhase2 * 0.9;
         }
-        arm.add(spinPart);
-        armR = arm;
-      } else {
-        armL = arm;
+        // Crisp bright hit-flash when damaged
+        col = mix(col, vec3(1.0, 0.98, 0.92), clamp(uHitFlash, 0.0, 1.0));
+        gl_FragColor = vec4(col, tex.a);
       }
-    });
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    toneMapped: false
+  });
 
-    crown = buildOrnateCrown(goldMat, frostMat, 0.84, 5, 0.88, 0x082f49);
-    crown.position.set(0, 3.92, 0.16);
+  const spritePivot = new THREE.Group();
+  const spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(cfg.size, cfg.size), bossShaderMat);
+  spriteMesh.position.set(0, cfg.yOff, 0.12);
+  spriteMesh.renderOrder = 2;
+  spritePivot.add(spriteMesh);
+  g.add(spritePivot);
 
-    g.add(body, head, eyeL, eyeR, armL, armR, crown);
-    const bossGlow = new THREE.PointLight(0x7dd3fc, 2.5, 15); bossGlow.position.set(0, 2.4, 2.6); g.add(bossGlow);
+  // Soft 3D Back Aura Glow (triggers Bloom gently behind the boss)
+  const backGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: vfxTextures.glow,
+    color: cfg.glow,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false
+  }));
+  backGlow.scale.set(cfg.size * 1.25, cfg.size * 1.15, 1);
+  backGlow.position.set(0, cfg.yOff, -0.35);
+  g.add(backGlow);
 
+  // Ground Contact Shadow + Spinning 3D Magic Rune Circle
+  const shadowDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(1.9, 24),
+    new THREE.MeshBasicMaterial({ color: 0x050714, transparent: true, opacity: 0.42, depthWrite: false })
+  );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.y = 0.03;
+  g.add(shadowDisc);
+
+  const runeRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.05, 0.065, 8, 36),
+    new THREE.MeshBasicMaterial({ color: cfg.ring, transparent: true, opacity: 0.72, toneMapped: false })
+  );
+  runeRing.rotation.x = Math.PI / 2;
+  runeRing.position.y = 0.08;
+  g.add(runeRing);
+
+  // Orbiting 3D Elemental Shards / Galaxy Rings (blends 2.5D art into 3D space!)
+  const spinPart = new THREE.Group();
+  spinPart.position.set(0, cfg.yOff * 0.85, 0);
+  if (theme === 'SPACE') {
+    const gal1 = new THREE.Mesh(
+      new THREE.TorusGeometry(2.85, 0.065, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, toneMapped: false })
+    );
+    gal1.rotation.x = 1.25; gal1.rotation.y = 0.35;
+    const gal2 = new THREE.Mesh(
+      new THREE.TorusGeometry(3.25, 0.05, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.65, toneMapped: false })
+    );
+    gal2.rotation.x = 1.42; gal2.rotation.y = -0.38;
+    spinPart.add(gal1, gal2);
   } else {
-    // --- Boss 6: Galaxy Overlord / Cosmic Emperor (matches 1000062695.jpg) ---
-    baseEmissive = 0x3b0764;
-    const nebMat = new THREE.MeshStandardMaterial({ map: bossTextures.cosmicArmor, color: 0xa855f7, emissive: baseEmissive, emissiveIntensity: 0.42, metalness: 0.55, roughness: 0.24 });
-    const magMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xe879f9, emissiveIntensity: 1.25, roughness: 0.12 });
-    const cyanMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, toneMapped: false });
-    const capeMat = new THREE.MeshStandardMaterial({ map: bossTextures.cosmicArmor, color: 0xc026d3, emissive: 0x581c87, emissiveIntensity: 0.45, side: THREE.DoubleSide });
-
-    // Cosmic starfield plate torso + gold trim + magenta chest gem
-    body = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 0.88, 2.18, 14), nebMat);
-    body.position.y = 1.84; body.castShadow = true;
-    addSmoothOutline(body, 0.055, 0x120324);
-    const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.40, 0), magMat);
-    chestGem.position.set(0, 2.14, 1.08);
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.24, 12), goldMat);
-    belt.position.y = 1.15;
-    const cape = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 2.1, 2.5, 14, 1, true, Math.PI * 0.6, Math.PI * 0.8), capeMat);
-    cape.position.set(0, 1.58, -0.25);
-
-    [-0.50, 0.50].forEach(lx => {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 1.02, 10), nebMat);
-      leg.position.set(lx, 0.58, 0); addSmoothOutline(leg, 0.038, 0x120324);
-      const kneeGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), magMat);
-      kneeGem.position.set(lx, 0.82, 0.30);
-      g.add(leg, kneeGem);
-    });
-
-    // Horned cosmic helmet + dark shadow face + glowing cyan eyes & grin
-    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.80, 16, 14), nebMat);
-    helm.position.set(0, 3.22, 0.08); addSmoothOutline(helm, 0.045, 0x120324);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.54, 0.38), new THREE.MeshBasicMaterial({ color: 0x070214, toneMapped: false }));
-    visor.position.set(0, 3.16, 0.62);
-    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), cyanMat);
-    const eyeR = eyeL.clone();
-    eyeL.scale.set(1.35, 0.72, 0.6); eyeR.scale.set(1.35, 0.72, 0.6);
-    eyeL.position.set(-0.27, 3.24, 0.82); eyeR.position.set(0.27, 3.24, 0.82);
-    const grin = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.055, 8, 16, Math.PI), cyanMat);
-    grin.rotation.z = Math.PI; grin.position.set(0, 3.04, 0.82);
-
-    // Curved purple cosmic bull horns (TubeGeometry)
-    [-1, 1].forEach(dir => {
-      const hCurve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(dir * 0.64, 3.45, 0.05),
-        new THREE.Vector3(dir * 1.28, 3.72, 0.02),
-        new THREE.Vector3(dir * 1.12, 4.38, 0.0)
-      );
-      const horn = new THREE.Mesh(new THREE.TubeGeometry(hCurve, 12, 0.16, 8, false), magMat);
-      addSmoothOutline(horn, 0.032, 0x120324);
-      g.add(horn);
-    });
-
-    // Gold-trimmed magenta-crystal pauldrons & cosmic gauntlet arms
-    [[-1, 'L'], [1, 'R']].forEach(([dir, side]) => {
-      const arm = new THREE.Group(); arm.position.set(dir * 1.52, 2.46, 0.04);
-      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.64, 12, 10), nebMat);
-      pauldron.scale.set(1.2, 0.84, 1.02); addSmoothOutline(pauldron, 0.042, 0x120324);
-      const pTrim = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.085, 8, 16), goldMat);
-      pTrim.rotation.x = Math.PI / 2; pTrim.position.y = -0.18;
-      arm.add(pauldron, pTrim);
-      [[0.14, 0.68, 0, 0.34, 1.42, 0.48], [0.46, 0.46, 0.16, 0.26, 1.08, 0.86]].forEach(([cx, cy, cz, cr, ch, rz]) => {
-        const crMesh = new THREE.Mesh(new THREE.ConeGeometry(cr, ch, 5), magMat);
-        crMesh.position.set(dir * cx, cy, cz); crMesh.rotation.z = -dir * rz;
-        arm.add(crMesh);
-      });
-      const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 1.28, 10), nebMat);
-      limb.position.set(dir * 0.36, -0.52, 0.22); limb.rotation.z = -dir * 0.35;
-      addSmoothOutline(limb, 0.036, 0x120324);
-      const orbHand = new THREE.Mesh(new THREE.SphereGeometry(0.30, 10, 10), magMat);
-      orbHand.position.set(dir * 0.62, -1.08, 0.38);
-      arm.add(limb, orbHand);
-      if (side === 'L') armL = arm; else armR = arm;
-    });
-
-    // Dual Tilted Planetary Galaxy Rings + Orbiting Mini-Planets
-    spinPart = new THREE.Group();
-    spinPart.position.set(0, 1.92, 0);
-    const galRing1 = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.085, 8, 36), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.78, toneMapped: false }));
-    galRing1.rotation.x = 1.25; galRing1.rotation.y = 0.35;
-    const galRing2 = new THREE.Mesh(new THREE.TorusGeometry(2.78, 0.06, 8, 36), new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.72, toneMapped: false }));
-    galRing2.rotation.x = 1.45; galRing2.rotation.y = -0.42;
-    const planet1 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), goldMat);
-    planet1.position.set(2.45, 0.25, 0);
-    const planet1Ring = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.04, 6, 18), new THREE.MeshBasicMaterial({ color: 0xfef08a, toneMapped: false }));
-    planet1Ring.rotation.x = 1.2; planet1.add(planet1Ring);
-    const planet2 = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), magMat);
-    planet2.position.set(-2.55, -0.20, 0.35);
-    spinPart.add(galRing1, galRing2, planet1, planet2);
-
-    // Celestial Golden Crown + Floating Halo Ring
-    crown = buildOrnateCrown(goldMat, magMat, 0.76, 5, 0.92, 0x120324);
-    const cHalo = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.055, 8, 22), new THREE.MeshBasicMaterial({ color: 0xfef08a, toneMapped: false }));
-    cHalo.rotation.x = Math.PI / 2; cHalo.position.y = 1.12;
-    crown.add(cHalo);
-    crown.position.set(0, 3.98, 0.08);
-
-    g.add(body, chestGem, belt, cape, helm, visor, eyeL, eyeR, grin, armL, armR, spinPart, crown);
-    const bossGlow = new THREE.PointLight(0xe879f9, 2.8, 16); bossGlow.position.set(0, 2.5, 2.6); g.add(bossGlow);
+    const shardMat = new THREE.MeshBasicMaterial({ color: cfg.glow, transparent: true, opacity: 0.85, toneMapped: false });
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2;
+      const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), shardMat);
+      sh.position.set(Math.cos(a) * 2.55, Math.sin(a * 2) * 0.55, Math.sin(a) * 1.25);
+      spinPart.add(sh);
+    }
   }
+  g.add(spinPart);
 
-  g.userData = { crown, body, baseEmissive, armL, armR, spinPart };
+  const bossLight = new THREE.PointLight(cfg.glow, 2.2, 15);
+  bossLight.position.set(0, cfg.yOff, 2.5);
+  g.add(bossLight);
+
+  // Compatibility proxy objects for legacy updateBossAI hooks
+  const dummyCrown = new THREE.Group();
+  const proxyBody = { material: { emissive: new THREE.Color(cfg.emissive) } };
+
+  g.userData = {
+    is25DHybrid: true,
+    spritePivot,
+    spriteMesh,
+    bossShaderMat,
+    backGlow,
+    runeRing,
+    spinPart,
+    crown: dummyCrown,
+    body: proxyBody,
+    baseEmissive: cfg.emissive
+  };
   return g;
 }
 

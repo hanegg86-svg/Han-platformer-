@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Fire &amp; Star adventure space — 2.5D Full Prototype</title>
+  <title>Fire &amp; Star adventure space — 2.5D Hybrid Edition</title>
   <meta name="theme-color" content="#0f172a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,6 +14,13 @@
   <link rel="apple-touch-icon" href="./icon.png">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Phase 1: Post-Processing Selective Bloom Pipeline (graceful fallback if offline) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Kanit:wght@400;600;700;800;900&display=swap');
     html, body {
@@ -51,7 +58,6 @@
       padding-left: max(0.65rem, env(safe-area-inset-left));
       padding-right: max(0.65rem, env(safe-area-inset-right));
     }
-    /* Responsive Action Deck: 2x2 grid on narrow Portrait Mobile, single row on Landscape & Tablet/Desktop */
     .action-cluster {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -69,7 +75,6 @@
     .key-hint {
       display: none;
     }
-    /* Tablet & Desktop (>= 640px) */
     @media (min-width: 640px) {
       .action-cluster {
         display: flex;
@@ -95,7 +100,6 @@
         display: block;
       }
     }
-    /* Mobile Landscape (short height <= 500px): slim single-row controls to maximize 3D viewport */
     @media (max-height: 500px) and (orientation: landscape) {
       .game-header {
         padding-top: 0.25rem !important;
@@ -130,7 +134,6 @@
         display: none !important;
       }
     }
-    /* Ready state for Ultimate Burst button (preserves responsive sizing classes!) */
     .burst-ready {
       background: linear-gradient(to bottom, #e879f9, #fcd34d, #fde047) !important;
       border-color: #ffffff !important;
@@ -155,7 +158,9 @@
     .float-title-anim {
       animation: floatTitleUp 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
-      #three-root canvas { filter: saturate(1.24) contrast(1.06); }
+    #three-root canvas {
+      filter: saturate(1.08) contrast(1.03);
+    }
   </style>
 </head>
 <body class="flex flex-col h-screen w-screen bg-[#0b0d21] text-white overflow-hidden">
@@ -179,7 +184,7 @@
   </div>
   <input id="trailer-file-input" type="file" accept="video/mp4,video/webm,video/*" class="hidden">
 
-  <!-- Top HUD (Adaptive for Portrait Mobile, Landscape Mobile & Tablet/Desktop) -->
+  <!-- Top HUD -->
   <header class="game-header safe-top flex items-center justify-between gap-1.5 sm:gap-2 pb-1.5 bg-slate-950/90 border-b border-white/10 shrink-0 z-20">
     <div class="flex items-center gap-2 sm:gap-3 min-w-0">
       <div id="hud-hearts" class="flex items-center gap-0.5 sm:gap-1 text-base sm:text-lg leading-none shrink-0" aria-label="พลังชีวิต"></div>
@@ -190,7 +195,7 @@
           <div id="hud-star-bar" class="h-full bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-500 transition-all duration-150" style="width: 35%"></div>
         </div>
       </div>
-      <div class="text-[11px] sm:text-sm font-semibold text-sky-200 truncate" id="hud-stage">ด่าน 1: ทุ่งเห็ดแฟนตาซี 3D</div>
+      <div class="text-[11px] sm:text-sm font-semibold text-sky-200 truncate" id="hud-stage">ด่าน 1-1: ทุ่งเห็ดแฟนตาซี 2.5D</div>
     </div>
 
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -212,7 +217,7 @@
     </div>
   </header>
 
-  <!-- 3D Viewport -->
+  <!-- 2.5D Viewport -->
   <main id="viewport" class="relative flex-1 w-full min-h-0 overflow-hidden">
     <div id="three-root" class="w-full h-full"></div>
 
@@ -233,14 +238,14 @@
     <!-- Stage Intro Banner -->
     <div id="stage-intro-banner" class="hidden absolute top-14 sm:top-16 left-1/2 z-20 pointer-events-none text-center px-6 py-3 rounded-2xl bg-slate-950/85 border-2 border-amber-300/65 shadow-2xl backdrop-blur-sm min-w-[260px] sm:min-w-[360px]">
       <div id="stage-intro-tag" class="text-[11px] sm:text-xs font-extrabold tracking-widest uppercase text-amber-300 mb-0.5">2.5D WORLD 1</div>
-      <div id="stage-intro-title" class="text-xl sm:text-3xl font-black text-white">ด่าน 1: ทุ่งเห็ดแฟนตาซี 3D</div>
+      <div id="stage-intro-title" class="text-xl sm:text-3xl font-black text-white">ด่าน 1-1: ทุ่งเห็ดแฟนตาซี 2.5D</div>
       <div id="stage-intro-sub" class="text-xs sm:text-sm font-semibold text-sky-200/90 mt-0.5">Mushroom Fantasy Valley</div>
     </div>
 
     <!-- Boss HP Bar -->
     <div id="boss-hud" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-15 w-[min(90%,420px)] bg-slate-950/85 border border-purple-400/50 rounded-2xl px-4 py-2 shadow-xl backdrop-blur-sm pointer-events-none">
       <div class="flex items-center justify-between text-xs font-bold mb-1">
-        <span id="boss-name" class="text-purple-200 tracking-wide">👑 MUSHROOM KING BOSS 3D</span>
+        <span id="boss-name" class="text-purple-200 tracking-wide">👑 MUSHROOM KING BOSS</span>
         <span id="boss-hp-text" class="text-amber-300">100%</span>
       </div>
       <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-white/10">
@@ -262,16 +267,16 @@
     <div id="lightning-flash" class="hidden absolute inset-0 z-10 bg-sky-100/45 pointer-events-none"></div>
 
     <!-- Title Overlay -->
-    <div id="overlay-title" class="absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+    <div id="overlay-title" class="absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-xs">
       <div class="w-full max-w-md rounded-3xl bg-gradient-to-b from-slate-900/95 to-indigo-950/95 border-2 border-amber-400/55 p-6 text-center shadow-2xl">
         <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-400/15 border border-sky-300/45 text-sky-300 text-xs font-bold mb-3">
-          🚀 2.5D FULL 6-WORLD • 18 STAGES
+          ✨ 2.5D HYBRID EDITION • 6 WORLDS • 18 STAGES
         </div>
         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-300 via-orange-400 to-yellow-200 bg-clip-text text-transparent mb-2">
           Fire &amp; Star adventure space
         </h1>
         <p class="text-slate-200 text-sm leading-relaxed mb-4">
-          ผจญภัย 2.5D ครบ 6 โลก ธีมละ 3 ด่าน (18 ด่าน + 6 บอส 3D) ถึงโลกอวกาศแรงโน้มถ่วงต่ำ!
+          ผจญภัย 2.5D ภาพวาด Hand-Painted ครบ 6 โลก (18 ด่าน + 6 บอส) พร้อม Bloom VFX และหางไฟพริ้วระดับเทรลเลอร์!
         </p>
 
         <div class="grid grid-cols-2 gap-2 text-left text-xs bg-slate-950/65 rounded-2xl p-3 border border-white/10 mb-4">
@@ -287,7 +292,7 @@
           </div>
         </div>
 
-        <!-- Difficulty Selector (Easy / Normal / Hard / Unlockable Hardcore) -->
+        <!-- Difficulty Selector -->
         <div class="mb-2.5 bg-slate-950/75 border border-white/15 rounded-2xl p-2">
           <div class="text-[11px] font-bold text-slate-300 mb-1.5 text-center">⚔️ เลือกระดับความยาก</div>
           <div id="diff-selector" class="grid grid-cols-4 gap-1.5">
@@ -332,7 +337,6 @@
         </div>
       </div>
     </div>
-
 
     <!-- Character Shop Modal -->
     <div id="overlay-shop" class="hidden absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-slate-950/82 backdrop-blur-md">
@@ -384,7 +388,7 @@
       </div>
       <div class="pointer-events-auto flex flex-col items-center gap-2.5 bg-slate-950/80 border border-amber-400/50 rounded-2xl px-6 py-4 shadow-2xl backdrop-blur-sm">
         <div class="text-sm sm:text-base font-bold text-amber-200">
-          🏆 พิชิตครบทั้ง 6 โลก 3D! คะแนนรวม <span id="victory-score" class="text-yellow-300">0</span> ★
+          🏆 พิชิตครบทั้ง 6 โลก 2.5D! คะแนนรวม <span id="victory-score" class="text-yellow-300">0</span> ★
         </div>
         <div id="victory-unlock-note" class="hidden text-xs sm:text-sm font-extrabold text-emerald-200 bg-emerald-950/80 border border-emerald-400/60 rounded-xl px-3.5 py-2 text-center shadow-lg"></div>
         <button id="btn-play-again" type="button" class="game-btn px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 text-slate-950 font-extrabold text-sm sm:text-base cursor-pointer">
@@ -394,7 +398,7 @@
     </div>
   </main>
 
-  <!-- Adaptive Ergonomic Controls (Portrait Mobile 2x2 • Landscape Slim • Tablet/Desktop Wide) -->
+  <!-- Adaptive Ergonomic Controls -->
   <footer class="safe-controls flex items-center justify-between gap-2 pt-2 bg-slate-950/95 border-t border-white/15 shrink-0 z-20">
     <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
       <button id="ctrl-left" type="button" class="game-btn dpad-btn rounded-2xl bg-slate-800/95 hover:bg-slate-700 border-2 border-slate-500/50 text-2xl font-black text-white flex flex-col items-center justify-center shadow-lg cursor-pointer" aria-label="เดินซ้าย">
@@ -408,7 +412,7 @@
     </div>
 
     <div class="hidden lg:flex flex-col items-center text-[11px] text-slate-400 leading-tight px-2">
-      <span id="bgm-indicator" class="text-amber-300/90 font-semibold">🎵 ดนตรี: ทุ่งเห็ดแฟนตาซี 3D</span>
+      <span id="bgm-indicator" class="text-amber-300/90 font-semibold">🎵 ดนตรี: ทุ่งเห็ดแฟนตาซี 2.5D</span>
       <span>กดค้าง Space เพื่อโดดสูง • ปล่อยเร็วเพื่อโดดเตี้ย</span>
     </div>
 
@@ -432,7 +436,7 @@
     </div>
   </footer>
 
-  <!-- Modular 4-File Architecture -->
+  <!-- Modular 4-File Architecture (2.5D Hybrid Upgraded) -->
   <script src="./game-assets.js"></script>
   <script src="./game-worlds.js"></script>
   <script src="./game-core.js"></script>

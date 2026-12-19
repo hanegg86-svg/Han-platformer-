@@ -67,6 +67,7 @@ function startNewGame(startAt = 'STAGE1') {
   player.maxHp = diff.maxHp;
   player.hp = player.maxHp;
   player.invulnTimer = 0; player.trappedBubble = 0; player.frozenHits = 0;
+  HeroTrail3D.reset(0, 2.0);
   player.atkAnimTimer = 0; player.runCycle = 0;
   overlayTitle.classList.add('hidden');
   overlayGameOver.classList.add('hidden');
@@ -776,16 +777,21 @@ function update(dt) {
     if (STATE.lightningFlash <= 0) lightningFlashEl.classList.add('hidden');
   }
 
-  // Particles
+  // Soft Glowing Sprite Particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.mesh.position.x += p.vx * dt;
     p.mesh.position.y += p.vy * dt;
     p.mesh.position.z += p.vz * dt;
-    p.vy -= 14 * dt;
-    p.mesh.rotation.x += 6 * dt; p.mesh.rotation.y += 6 * dt;
+    p.vy -= 12 * dt;
     p.life -= dt;
-    p.mesh.scale.setScalar(Math.max(0.01, p.life / p.maxLife));
+    const ratio = Math.max(0.01, p.life / p.maxLife);
+    const sc = (p.baseScale || 0.45) * (0.35 + ratio * 0.85);
+    p.mesh.scale.set(sc, sc, 1);
+    if (p.mesh.material) {
+      p.mesh.material.opacity = ratio;
+      if (typeof p.mesh.material.rotation === 'number') p.mesh.material.rotation += 4.5 * dt;
+    }
     if (p.life <= 0) { worldGroup.remove(p.mesh); particles.splice(i, 1); }
   }
 
@@ -844,8 +850,10 @@ function update(dt) {
   }
 
   if (!isPlayableMode()) {
+    HeroTrail3D.update(dt, player, false);
     camera.position.set(2 + Math.sin(STATE.time * 0.5) * 1.8, 4.4 + portraitYOffset, 15.8 * portraitZoom);
     camera.lookAt(3.5, 2.0 + portraitYOffset * 0.6, 0);
+    updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
     return;
   }
 
@@ -1616,9 +1624,10 @@ function update(dt) {
 
   // Portal check -> Every Adventure Stage warps to its Themed 3D Boss!
   if (portal && !isSpace) {
+    if (portal.vortexUniforms) portal.vortexUniforms.uTime.value = STATE.time;
     portal.rings.forEach((r, idx) => {
-      r.rotation.z += dt * (2.0 + idx * 0.45) * (idx % 2 === 0 ? 1 : -1);
-      r.rotation.x = Math.sin(STATE.time * 2 + idx) * 0.35;
+      r.rotation.z += dt * (1.2 + (idx % 3) * 0.35) * (idx % 2 === 0 ? 1 : -1);
+      r.rotation.x = Math.sin(STATE.time * 1.8 + idx) * 0.25;
     });
     if (portal.sealGroup && portal.locked) {
       portal.sealGroup.rotation.z = Math.sin(STATE.time * 3.5) * 0.12;
@@ -1756,6 +1765,9 @@ function update(dt) {
   if (STATE.shakeTime > 0) { sx = (Math.random() - 0.5) * STATE.shakeMag * 2; sy = (Math.random() - 0.5) * STATE.shakeMag * 2; }
   camera.lookAt(camera.position.x + sx, camera.position.y - 1.3 - portraitYOffset * 0.25 + sy, 0);
 
+  HeroTrail3D.update(dt, player, heroMesh.visible && isPlayableMode());
+  updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
+
   dirLight.position.set(camera.position.x + 12, 22, 16);
   dirLight.target.position.set(camera.position.x, 0, 0);
 }
@@ -1766,7 +1778,7 @@ function animate(ts) {
   lastTime = ts;
   pollGamepad();
   update(dt);
-  renderer.render(scene, camera);
+  renderGameFrame();
   rafId = requestAnimationFrame(animate);
 }
 
