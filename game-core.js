@@ -64,7 +64,7 @@ function startNewGame(startAt = 'STAGE1') {
   STATE.maxLives = diff.lives;
   STATE.score = 0;
   STATE.starEnergy = 35;
-  player.maxHp = diff.maxHp;
+  player.maxHp = (typeof getEffectiveMaxHp === "function") ? getEffectiveMaxHp() : diff.maxHp;
   player.hp = player.maxHp;
   player.invulnTimer = 0; player.trappedBubble = 0; player.frozenHits = 0;
   HeroTrail3D.reset(0, 2.0);
@@ -676,8 +676,9 @@ function animateHero3D(dt) {
     u.uFlipX.value = (player.facing < 0) ? -1.0 : 1.0;
     u.uBurst.value = (player.burstTimer || 0) > 0 ? 1.0 : 0.0;
 
-    // Select expressive pose: jump (airborne/dash/attack) | run (moving on ground) | idle
-    const pose = (airborne || dashing || attacking) ? 'jump' : (running ? 'run' : 'idle');
+    // Select expressive pose: hurt | attack | jump | run | idle
+    const hurtAnim = (player.invulnTimer || 0) > 0.65;
+    const pose = hurtAnim ? 'hurt' : (attacking ? 'attack' : ((airborne || dashing) ? 'jump' : (running ? 'run' : 'idle')));
     if (typeof ud.setHeroPose === 'function') ud.setHeroPose(pose);
 
     if (ud.bodyPivot) {

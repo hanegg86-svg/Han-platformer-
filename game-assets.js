@@ -182,10 +182,104 @@ function updateAttackButtonLabel() {
   if (shopWalletEl) shopWalletEl.textContent = shopData.coins;
 }
 
+let activeShopTab = 'upgrades';
+
 function renderShop() {
   if (shopWalletEl) shopWalletEl.textContent = shopData.coins;
   if (titleWalletEl) titleWalletEl.textContent = shopData.coins;
+  const tabUp = document.getElementById('shop-tab-upgrades');
+  const tabCh = document.getElementById('shop-tab-chars');
+  if (tabUp && tabCh) {
+    tabUp.className = 'game-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all cursor-pointer ' + (
+      activeShopTab === 'upgrades'
+        ? 'bg-amber-400/20 border-amber-300 text-amber-200 shadow'
+        : 'bg-slate-900/70 border-white/15 text-slate-300 hover:border-white/30'
+    );
+    tabCh.className = 'game-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all cursor-pointer ' + (
+      activeShopTab === 'chars'
+        ? 'bg-amber-400/20 border-amber-300 text-amber-200 shadow'
+        : 'bg-slate-900/70 border-white/15 text-slate-300 hover:border-white/30'
+    );
+  }
+  const lockBanner = document.getElementById('shop-lock-banner');
+  if (lockBanner) {
+    lockBanner.classList.toggle('hidden', activeShopTab !== 'chars' || !!shopData.shopUnlocked);
+  }
+
   shopGrid.innerHTML = '';
+
+  if (activeShopTab === 'upgrades') {
+    SKILL_UPGRADES.forEach((u) => {
+      const lv = getUpgradeLevel(u.id);
+      const isMax = lv >= u.maxLv;
+      const nextCost = isMax ? 0 : u.costs[lv];
+      const canAfford = !isMax && shopData.coins >= nextCost;
+
+      const card = document.createElement('div');
+      card.className = 'rounded-2xl p-3 border transition-all flex flex-col justify-between gap-2 ' + (
+        isMax
+          ? 'bg-emerald-950/35 border-emerald-400/50'
+          : 'bg-slate-950/75 border-white/15 hover:border-amber-300/45'
+      );
+
+      let pips = '';
+      for (let i = 0; i < u.maxLv; i++) {
+        pips += '<span class="h-2 flex-1 rounded-full ' + (i < lv ? 'bg-gradient-to-r from-amber-300 to-orange-400' : 'bg-slate-800') + '"></span>';
+      }
+
+      let btnHtml = '';
+      if (isMax) {
+        btnHtml = '<button type="button" disabled class="w-full py-2 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-extrabold">★ อัปเกรดสูงสุดแล้ว (MAX)</button>';
+      } else if (canAfford) {
+        btnHtml = '<button type="button" data-shop-action="upgrade" data-upg="' + u.id + '" class="game-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer shadow">⚡ อัปเกรด Lv.' + (lv + 1) + ' (' + nextCost + ' ★)</button>';
+      } else {
+        btnHtml = '<button type="button" data-shop-action="upgrade" data-upg="' + u.id + '" class="w-full py-2 rounded-xl bg-slate-800/80 border border-white/10 text-slate-400 text-xs font-bold cursor-not-allowed">🔒 ต้องใช้ ' + nextCost + ' ★</button>';
+      }
+
+      card.innerHTML =
+        '<div class="flex items-start gap-2.5">' +
+          '<div class="w-11 h-11 rounded-xl bg-slate-900 border border-amber-300/30 flex items-center justify-center text-2xl shrink-0">' + u.icon + '</div>' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="flex items-center justify-between gap-1">' +
+              '<span class="text-sm font-extrabold text-white">' + u.name + '</span>' +
+              '<span class="px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 text-[10px] font-black">Lv.' + lv + '/' + u.maxLv + '</span>' +
+            '</div>' +
+            '<div class="text-[11px] text-slate-300 leading-snug mt-0.5">' + u.desc + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="flex items-center gap-1 pt-0.5">' + pips + '</div>' +
+        btnHtml;
+      shopGrid.appendChild(card);
+    });
+
+    // Summon Collection Status Card (unlocked & upgraded by defeating World Bosses!)
+    const colCard = document.createElement('div');
+    colCard.className = 'sm:col-span-2 rounded-2xl p-3 border border-indigo-400/45 bg-indigo-950/45 flex flex-col gap-2';
+    const meta = [
+      { id: 'nature',  icon: '🌿', label: 'ป่า (บอส 1)' },
+      { id: 'water',   icon: '🌊', label: 'น้ำ (บอส 2)' },
+      { id: 'fire',    icon: '🔥', label: 'ไฟ (บอส 3)' },
+      { id: 'thunder', icon: '⚡', label: 'สายฟ้า (บอส 4)' },
+      { id: 'ice',     icon: '❄️', label: 'น้ำแข็ง (บอส 5)' },
+      { id: 'cosmos',  icon: '🌌', label: 'อวกาศ (บอส 6)' }
+    ];
+    const badges = meta.map((m) => {
+      const slv = getSummonLevel(m.id);
+      if (slv > 0) {
+        return '<div class="px-2 py-1 rounded-xl bg-amber-400/15 border border-amber-300/60 text-amber-100 text-[11px] font-extrabold flex items-center justify-between gap-1"><span>' + m.icon + ' ' + m.label + '</span><span class="text-amber-300">Lv.' + slv + (slv >= SUMMON_MAX_LV ? ' MAX' : '') + '</span></div>';
+      }
+      return '<div class="px-2 py-1 rounded-xl bg-slate-900/80 border border-white/10 text-slate-400 text-[11px] font-bold flex items-center justify-between gap-1"><span>🔒 ' + m.label + '</span><span>ยังไม่ปลดล็อก</span></div>';
+    }).join('');
+    colCard.innerHTML =
+      '<div class="flex items-center justify-between">' +
+        '<span class="text-xs sm:text-sm font-extrabold text-indigo-200">🐉 คลังมนต์อสูร 6 ธาตุ (ได้จากการชนะบอสแต่ละโลก)</span>' +
+        '<span class="text-[10px] font-bold text-amber-300">ชนะซ้ำเพื่ออัป Lv.!</span>' +
+      '</div>' +
+      '<div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">' + badges + '</div>';
+    shopGrid.appendChild(colCard);
+    return;
+  }
+
   CHARACTER_ORDER.forEach((cid) => {
     const ch = CHARACTERS[cid];
     const isOwned = shopData.owned.includes(cid);
@@ -198,9 +292,6 @@ function renderShop() {
         ? 'bg-amber-400/12 border-amber-300 shadow-lg shadow-amber-500/15'
         : 'bg-slate-950/70 border-white/12 hover:border-white/25'
     );
-
-    const lockBanner = document.getElementById('shop-lock-banner');
-    if (lockBanner) lockBanner.classList.toggle('hidden', !!shopData.shopUnlocked);
 
     let btnHtml = '';
     if (isSelected) {
@@ -237,6 +328,13 @@ function renderShop() {
   });
 }
 
+(function bindShopTabs() {
+  const tabUp = document.getElementById('shop-tab-upgrades');
+  const tabCh = document.getElementById('shop-tab-chars');
+  if (tabUp) tabUp.addEventListener('click', () => { activeShopTab = 'upgrades'; AudioFX.coin(); renderShop(); });
+  if (tabCh) tabCh.addEventListener('click', () => { activeShopTab = 'chars'; AudioFX.coin(); renderShop(); });
+})();
+
 function openShop() {
   AudioFX.init();
   renderShop();
@@ -252,6 +350,33 @@ shopGrid.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-shop-action]');
   if (!btn) return;
   const action = btn.getAttribute('data-shop-action');
+
+  if (action === 'upgrade') {
+    const uid = btn.getAttribute('data-upg');
+    const u = SKILL_UPGRADES.find(item => item.id === uid);
+    if (!u) return;
+    const lv = getUpgradeLevel(uid);
+    if (lv >= u.maxLv) return;
+    const cost = u.costs[lv];
+    if (shopData.coins < cost) {
+      AudioFX.hurt();
+      showTip('เหรียญไม่พอ! ขาดอีก ' + (cost - shopData.coins) + ' ★', 1.8);
+      return;
+    }
+    shopData.coins -= cost;
+    shopData.upgrades[uid] = lv + 1;
+    saveShopData();
+    AudioFX.portal();
+    if (uid === 'hp' && typeof player !== 'undefined' && player) {
+      player.maxHp = getEffectiveMaxHp();
+      player.hp = Math.min(player.maxHp, player.hp + 1);
+      if (typeof updateHUD === 'function') updateHUD();
+    }
+    renderShop();
+    showTip('⚡ อัปเกรด ' + u.name + ' เป็น Lv.' + (lv + 1) + ' สำเร็จ!', 2.2);
+    return;
+  }
+
   const cid = btn.getAttribute('data-char');
   const ch = CHARACTERS[cid];
   if (!ch) return;
@@ -425,16 +550,38 @@ const worldBgTextures = {};
 const bossSpriteTextures = {};
 
 const heroSpriteTextures = {
-  fire: { idle: null, run: null, jump: null },
-  leafy: { idle: null },
-  needle: { idle: null },
-  bomby: { idle: null }
+  fire:   { idle: null, run: null, jump: null, attack: null, guard: null, hurt: null },
+  leafy:  { idle: null, run: null, attack: null, guard: null },
+  needle: { idle: null, run: null, attack: null, guard: null },
+  bomby:  { idle: null, run: null, attack: null, guard: null }
 };
 const HERO_SPRITE_FILES = {
-  fire:   { idle: './assets/hero_fire_idle.png', run: './assets/hero_fire_run.png', jump: './assets/hero_fire_jump.png' },
-  leafy:  { idle: './assets/hero_leafy.png' },
-  needle: { idle: './assets/hero_needle.png' },
-  bomby:  { idle: './assets/hero_bomby.png' }
+  fire: {
+    idle: './assets/hero_fire_idle.png',
+    run: './assets/hero_fire_run.png',
+    jump: './assets/hero_fire_jump.png',
+    attack: './assets/hero_fire_attack.png',
+    guard: './assets/hero_fire_guard.png',
+    hurt: './assets/hero_fire_hurt.png'
+  },
+  leafy: {
+    idle: './assets/hero_leafy.png',
+    run: './assets/hero_leafy_run.png',
+    attack: './assets/hero_leafy_attack.png',
+    guard: './assets/hero_leafy_guard.png'
+  },
+  needle: {
+    idle: './assets/hero_needle.png',
+    run: './assets/hero_needle_run.png',
+    attack: './assets/hero_needle_attack.png',
+    guard: './assets/hero_needle_guard.png'
+  },
+  bomby: {
+    idle: './assets/hero_bomby.png',
+    run: './assets/hero_bomby_run.png',
+    attack: './assets/hero_bomby_attack.png',
+    guard: './assets/hero_bomby_guard.png'
+  }
 };
 Object.entries(HERO_SPRITE_FILES).forEach(([cid, poses]) => {
   Object.entries(poses).forEach(([pName, url]) => {
@@ -447,6 +594,24 @@ Object.entries(HERO_SPRITE_FILES).forEach(([cid, poses]) => {
       }
     }, undefined, () => {});
   });
+});
+
+// 6 Elemental Summon Guardian Sprites
+const summonSpriteTextures = { fire: null, water: null, nature: null, thunder: null, ice: null, cosmos: null };
+const SUMMON_SPRITE_FILES = {
+  fire:    './assets/summon_fire.png',
+  water:   './assets/summon_water.png',
+  nature:  './assets/summon_nature.png',
+  thunder: './assets/summon_thunder.png',
+  ice:     './assets/summon_ice.png',
+  cosmos:  './assets/summon_cosmos.png'
+};
+Object.entries(SUMMON_SPRITE_FILES).forEach(([elId, url]) => {
+  assetLoader.load(url, (tex) => {
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = maxAniso;
+    summonSpriteTextures[elId] = tex;
+  }, undefined, () => {});
 });
 
 
@@ -1586,10 +1751,19 @@ const DIFFICULTIES = {
   HARDCORE: { id: 'HARDCORE', label: '💀 HARDCORE', short: 'HC',    lives: 1, maxHp: 4, enemyHpMult: 1.45, bossHpMult: 1.50, speedMult: 1.30, coinMult: 2.0, desc: '💀 1 ชีวิตเดียว! ตายเริ่มโลก 1-1 ทันที • พลัง 4 ♥ • เหรียญ ×2.0' }
 };
 
+const SKILL_UPGRADES = [
+  { id: 'atk',    icon: '⚔️', name: 'พลังโจมตี',          maxLv: 5, costs: [300, 700, 1300, 2200, 3500], desc: 'เพิ่มดาเมจโจมตีปกติ +1 ต่อเลเวล' },
+  { id: 'skill',  icon: '🔥', name: 'ความแรงสกิล & ไม้ตาย', maxLv: 5, costs: [400, 850, 1500, 2500, 4000], desc: 'เพิ่มดาเมจสกิลและท่าไม้ตาย +2 ต่อเลเวล' },
+  { id: 'hp',     icon: '❤️', name: 'หัวใจสูงสุด',         maxLv: 4, costs: [500, 1100, 2000, 3200],      desc: 'เพิ่มพลังชีวิตสูงสุด +1 หัวใจต่อเลเวล' },
+  { id: 'summon', icon: '🐉', name: 'พลังมนต์อสูร',        maxLv: 5, costs: [450, 950, 1700, 2800, 4200], desc: 'มนต์อสูรแรงขึ้น +3 และชาร์จเกจไวขึ้น +15%/เลเวล' },
+  { id: 'guard',  icon: '🛡️', name: 'ประสาทสัมผัสกัน',     maxLv: 4, costs: [350, 800, 1400, 2400],       desc: 'ขยายโซน Perfect Guard +12% และสวนกลับแรงขึ้น +1/เลเวล' }
+];
 const SHOP_STORAGE_KEY = 'fire_star_shop_v1';
 let shopData = {
   coins: 0, owned: ['fire'], selected: 'fire',
-  shopUnlocked: false, hardcoreUnlocked: false, selectedDiff: 'NORMAL'
+  shopUnlocked: false, hardcoreUnlocked: false, selectedDiff: 'NORMAL',
+  upgrades: { atk: 0, skill: 0, hp: 0, summon: 0, guard: 0 },
+  summons: { nature: 0, water: 0, fire: 0, thunder: 0, ice: 0, cosmos: 0 }
 };
 try {
   const saved = JSON.parse(localStorage.getItem(SHOP_STORAGE_KEY) || 'null');
@@ -1602,8 +1776,61 @@ try {
     if (saved.selectedDiff && DIFFICULTIES[saved.selectedDiff]) {
       shopData.selectedDiff = (saved.selectedDiff === 'HARDCORE' && !shopData.hardcoreUnlocked) ? 'NORMAL' : saved.selectedDiff;
     }
+    if (saved.upgrades && typeof saved.upgrades === 'object') {
+      SKILL_UPGRADES.forEach((u) => {
+        const lv = Math.max(0, Math.min(u.maxLv, Math.floor(Number(saved.upgrades[u.id]) || 0)));
+        shopData.upgrades[u.id] = lv;
+      });
+    }
+    if (saved.summons && typeof saved.summons === 'object') {
+      ['nature', 'water', 'fire', 'thunder', 'ice', 'cosmos'].forEach((sid) => {
+        shopData.summons[sid] = Math.max(0, Math.min(5, Math.floor(Number(saved.summons[sid]) || 0)));
+      });
+    }
   }
 } catch (_) {}
+
+const BOSS_TO_SUMMON = {
+  MUSHROOM: 'nature',
+  WATER:    'water',
+  FIRE:     'fire',
+  THUNDER:  'thunder',
+  ICE:      'ice',
+  SPACE:    'cosmos'
+};
+const SUMMON_ORDER = ['nature', 'water', 'fire', 'thunder', 'ice', 'cosmos'];
+const SUMMON_MAX_LV = 5;
+
+function getUpgradeLevel(id) {
+  return (shopData && shopData.upgrades && Number(shopData.upgrades[id])) || 0;
+}
+function getEffectiveMaxHp() {
+  const diff = getCurrentDiff();
+  return diff.maxHp + getUpgradeLevel('hp');
+}
+function getSummonLevel(elId) {
+  return (shopData && shopData.summons && Number(shopData.summons[elId])) || 0;
+}
+function getUnlockedSummons() {
+  return SUMMON_ORDER.filter((sid) => getSummonLevel(sid) >= 1);
+}
+function rewardBossSummon(bossTheme) {
+  const elId = BOSS_TO_SUMMON[bossTheme];
+  if (!elId) return null;
+  if (!shopData.summons) shopData.summons = { nature: 0, water: 0, fire: 0, thunder: 0, ice: 0, cosmos: 0 };
+  const prevLv = Math.max(0, Math.min(SUMMON_MAX_LV, Number(shopData.summons[elId]) || 0));
+  const newLv = Math.min(SUMMON_MAX_LV, prevLv + 1);
+  shopData.summons[elId] = newLv;
+  saveShopData();
+  return {
+    elId,
+    prevLv,
+    newLv,
+    isNew: prevLv === 0,
+    upgraded: newLv > prevLv && prevLv > 0,
+    alreadyMax: prevLv >= SUMMON_MAX_LV
+  };
+}
 
 function saveShopData() {
   try { localStorage.setItem(SHOP_STORAGE_KEY, JSON.stringify(shopData)); } catch (_) {}
@@ -2058,9 +2285,12 @@ function createHero3D(charId) {
     starCompanion,
     setHeroPose(poseName) {
       const pSet = heroSpriteTextures[cid] || {};
-      const desired = (poseName === 'jump' && pSet.jump) ? 'jump'
-                    : (poseName === 'run' && pSet.run) ? 'run'
-                    : 'idle';
+      let desired = 'idle';
+      if (poseName === 'attack' && pSet.attack) desired = 'attack';
+      else if (poseName === 'guard' && pSet.guard) desired = 'guard';
+      else if (poseName === 'hurt') desired = pSet.hurt ? 'hurt' : (pSet.guard ? 'guard' : 'idle');
+      else if (poseName === 'jump') desired = pSet.jump ? 'jump' : (pSet.run ? 'run' : 'idle');
+      else if (poseName === 'run' && pSet.run) desired = 'run';
       const tex = pSet[desired] || pSet.idle || initTex;
       if (heroShaderMat.uniforms.uMap.value !== tex) {
         heroShaderMat.uniforms.uMap.value = tex;

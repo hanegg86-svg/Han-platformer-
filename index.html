@@ -429,7 +429,11 @@
             </button>
           </div>
         </div>
-        <div id="shop-lock-banner" class="hidden px-4 py-2 bg-rose-950/90 border-b border-rose-400/50 text-rose-200 text-xs font-bold text-center shrink-0">🔒 จบเกมครั้งแรก (พิชิตบอสใหญ่โลก 6) เพื่อปลดล็อกการซื้อตัวละครในร้านค้า!</div>
+        <div class="flex gap-2 px-4 pt-2.5 pb-2 border-b border-white/10 bg-slate-950/40 shrink-0">
+          <button id="shop-tab-upgrades" type="button" class="game-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all cursor-pointer bg-amber-400/20 border-amber-300 text-amber-200">⚡ อัปเกรดสกิล</button>
+          <button id="shop-tab-chars" type="button" class="game-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all cursor-pointer bg-slate-900/70 border-white/15 text-slate-300">🧙 ตัวละคร</button>
+        </div>
+        <div id="shop-lock-banner" class="hidden px-4 py-2 bg-rose-950/90 border-b border-rose-400/50 text-rose-200 text-xs font-bold text-center shrink-0">🔒 จบเกมครั้งแรก (พิชิตบอสใหญ่โลก 6) เพื่อปลดล็อกการซื้อตัวละคร (อัปเกรดสกิลซื้อได้ทันที!)</div>
         <div id="shop-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 sm:p-4 overflow-y-auto"></div>
       </div>
     </div>
@@ -514,7 +518,29 @@
   </footer>
 
   <!-- Turn-Based RPG Boss Command Bar (Touch + Keyboard + Nintendo Pro Controller) -->
-  <footer id="rpg-controls" class="hidden safe-controls flex flex-col gap-1.5 pt-2 bg-slate-950/95 border-t-2 border-amber-400/50 shrink-0 z-20">
+  <footer id="rpg-controls" class="hidden safe-controls flex flex-col gap-1.5 pt-1.5 bg-slate-950/95 border-t-2 border-amber-400/50 shrink-0 z-20">
+    <!-- 6-Element Summon Gauge Strip -->
+    <div id="rpg-summon-strip" class="w-full max-w-3xl mx-auto flex flex-wrap items-center gap-1.5 px-2 py-1.5 rounded-2xl bg-slate-900/90 border border-indigo-400/40">
+      <div class="flex items-center gap-1.5 min-w-[128px] flex-1">
+        <span class="text-[11px] font-extrabold text-amber-300 whitespace-nowrap">🐉 มนต์อสูร</span>
+        <div class="flex-1 h-2.5 rounded-full bg-slate-800 border border-white/15 overflow-hidden">
+          <div id="rpg-summon-bar-fill" class="h-full bg-gradient-to-r from-amber-400 via-fuchsia-400 to-cyan-300 transition-all duration-300" style="width:0%"></div>
+        </div>
+        <span id="rpg-summon-pct" class="text-[10px] font-black text-amber-200 w-8 text-right">0%</span>
+      </div>
+      <div id="rpg-summon-elements" class="flex items-center gap-1 flex-wrap">
+        <button type="button" data-summon-el="nature" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 1: กวางเทพพงไพร">🔒🌿ป่า</button>
+        <button type="button" data-summon-el="water" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 2: มังกรสมุทรลิเวียธาน">🔒🌊น้ำ</button>
+        <button type="button" data-summon-el="fire" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 3: ฟีนิกซ์สุริยัน">🔒🔥ไฟ</button>
+        <button type="button" data-summon-el="thunder" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 4: หมาป่าสายฟ้าไรจู">🔒⚡ฟ้า</button>
+        <button type="button" data-summon-el="ice" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 5: กริฟฟินน้ำแข็ง">🔒❄️แข็ง</button>
+        <button type="button" data-summon-el="cosmos" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 6: มังกรจักรวาลบาฮามุท">🔒🌌ดาว</button>
+      </div>
+      <button id="rpg-btn-summon" type="button" disabled class="game-btn px-2.5 py-1 rounded-xl text-[11px] font-black border border-white/15 bg-slate-800 text-slate-400 cursor-pointer whitespace-nowrap flex items-center gap-1">
+        <span class="joy-pill" style="width:16px;height:16px;font-size:9px;">R</span>
+        <span id="rpg-summon-btn-txt">🐉 อัญเชิญ</span>
+      </button>
+    </div>
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-3xl mx-auto">
       <button id="rpg-btn-attack" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-orange-400 to-rose-500 border-2 border-orange-200/80 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
         <div class="flex items-center gap-1.5">
@@ -546,13 +572,13 @@
       </button>
     </div>
     <div id="rpg-joy-hint" class="text-center text-[10px] sm:text-[11px] text-slate-300/90 font-semibold">
-      🎮 Pro Controller: ◀▶ เลือกปุ่ม + กด <span class="text-amber-300 font-bold">A</span> ยืนยัน • หรือกดลัด <span class="text-amber-300 font-bold">Y</span> โจมตี / <span class="text-sky-300 font-bold">X</span> สกิล / <span class="text-emerald-300 font-bold">B</span> กัน / <span class="text-fuchsia-300 font-bold">L</span> ไม้ตาย
+      🎮 จอย: ◀▶ เลือก + <span class="text-amber-300 font-bold">A</span> ยืนยัน • กดลัด <span class="text-amber-300 font-bold">Y</span> ตี / <span class="text-sky-300 font-bold">X</span> สกิล / <span class="text-emerald-300 font-bold">B</span> กัน / <span class="text-fuchsia-300 font-bold">L</span> ไม้ตาย / <span class="text-cyan-300 font-bold">R</span> อัญเชิญมนต์อสูร
     </div>
   </footer>
 
   <!-- Modular 4-File Architecture (2.5D Hybrid Upgraded) -->
-  <script src="./game-assets.js?v=rpg5"></script>
-  <script src="./game-worlds.js?v=rpg5"></script>
-  <script src="./game-core.js?v=rpg5"></script>
+  <script src="./game-assets.js?v=rpg7"></script>
+  <script src="./game-worlds.js?v=rpg7"></script>
+  <script src="./game-core.js?v=rpg7"></script>
 </body>
 </html>
