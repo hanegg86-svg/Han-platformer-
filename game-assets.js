@@ -323,26 +323,19 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;
+renderer.toneMappingExposure = 0.88;
 renderer.outputEncoding = THREE.sRGBEncoding;
 threeRoot.appendChild(renderer.domElement);
 const maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
 
-// --- Phase 1: Selective Bloom Post-Processing (graceful fallback if offline) ---
+// --- Balanced ACES Filmic Rendering (no r128 UnrealBloomPass white-out washout) ---
 let bloomComposer = null;
 let bloomPass = null;
 function initBloomPostProcessing() {
-  if (typeof THREE.EffectComposer === 'function' && typeof THREE.RenderPass === 'function' && typeof THREE.UnrealBloomPass === 'function') {
-    try {
-      bloomComposer = new THREE.EffectComposer(renderer);
-      const renderPass = new THREE.RenderPass(scene, camera);
-      bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth || 1280, window.innerHeight || 720), 0.34, 0.52, 0.84);
-      bloomComposer.addPass(renderPass);
-      bloomComposer.addPass(bloomPass);
-    } catch (_) {
-      bloomComposer = null;
-    }
-  }
+  // Direct renderer.render preserves true ACESFilmicToneMapping + sRGBEncoding
+  // and keeps colors rich, crisp, and smooth on mobile without white-out glare.
+  bloomComposer = null;
+  bloomPass = null;
 }
 initBloomPostProcessing();
 
@@ -440,12 +433,12 @@ const WORLD_BG_FILES = {
   SPACE:    './assets/bg_space.jpg'
 };
 const BOSS_SPRITE_FILES = {
-  MUSHROOM: './assets/boss_mushroom.png',
-  WATER:    './assets/boss_water.png',
-  FIRE:     './assets/boss_fire.png',
-  THUNDER:  './assets/boss_thunder.png',
-  ICE:      './assets/boss_ice.png',
-  SPACE:    './assets/boss_space.png'
+  MUSHROOM: { idle: './assets/boss_mushroom.png', attack: './assets/boss_mushroom_attack.png', rage: './assets/boss_mushroom_rage.png' },
+  WATER:    { idle: './assets/boss_water.png',    attack: './assets/boss_water_attack.png',    rage: './assets/boss_water_rage.png' },
+  FIRE:     { idle: './assets/boss_fire.png',     attack: './assets/boss_fire_attack.png',     rage: './assets/boss_fire_rage.png' },
+  THUNDER:  { idle: './assets/boss_thunder.png',  attack: './assets/boss_thunder_attack.png',  rage: './assets/boss_thunder_rage.png' },
+  ICE:      { idle: './assets/boss_ice.png',      attack: './assets/boss_ice_attack.png',      rage: './assets/boss_ice_rage.png' },
+  SPACE:    { idle: './assets/boss_space.png',    attack: './assets/boss_space_attack.png',    rage: './assets/boss_space_rage.png' }
 };
 
 Object.entries(WORLD_BG_FILES).forEach(([key, url]) => {
@@ -458,22 +451,29 @@ Object.entries(WORLD_BG_FILES).forEach(([key, url]) => {
     worldBgTextures[key] = tex;
     if (parallaxState && parallaxState.theme === key && parallaxState.farMat) {
       parallaxState.farMat.map = tex;
-      parallaxState.farMat.color.setHex(0xffffff);
+      parallaxState.farMat.color.setHex(0xc2cedd);
       parallaxState.farMat.needsUpdate = true;
     }
   }, undefined, () => {});
 });
 
-Object.entries(BOSS_SPRITE_FILES).forEach(([key, url]) => {
-  assetLoader.load(url, (tex) => {
-    tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = maxAniso;
-    bossSpriteTextures[key] = tex;
-    if (typeof boss !== 'undefined' && boss && boss.theme === key && boss.mesh && boss.mesh.userData && boss.mesh.userData.bossShaderMat) {
-      boss.mesh.userData.bossShaderMat.uniforms.uMap.value = tex;
-      boss.mesh.userData.bossShaderMat.uniforms.uHasMap.value = 1.0;
-    }
-  }, undefined, () => {});
+Object.entries(BOSS_SPRITE_FILES).forEach(([key, poses]) => {
+  bossSpriteTextures[key] = { idle: null, attack: null, rage: null };
+  Object.entries(poses).forEach(([poseName, url]) => {
+    assetLoader.load(url, (tex) => {
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = maxAniso;
+      bossSpriteTextures[key][poseName] = tex;
+      if (poseName === 'idle' && typeof boss !== 'undefined' && boss && boss.theme === key && boss.mesh && boss.mesh.userData && boss.mesh.userData.bossShaderMat) {
+        const u = boss.mesh.userData.bossShaderMat.uniforms;
+        if (!boss.mesh.userData.activePose || boss.mesh.userData.activePose === 'idle') {
+          u.uMap.value = tex;
+          u.uPrevMap.value = tex;
+          u.uHasMap.value = 1.0;
+        }
+      }
+    }, undefined, () => {});
+  });
 });
 
 // --- Phase 2: Multi-Layer 2.5D Hand-Painted Parallax & Atmospheric Motes ---
@@ -490,12 +490,12 @@ const parallaxState = {
 };
 
 const THEME_ATMO = {
-  MUSHROOM: { rayCol: 0xfff3b0, moteCols: [0xfef08a, 0x86efac, 0xffffff], fgCol: 0x0b2914, rayAlpha: 0.24 },
-  WATER:    { rayCol: 0x67e8f9, moteCols: [0xa5f3fc, 0x38bdf8, 0xffffff], fgCol: 0x062436, rayAlpha: 0.26 },
-  FIRE:     { rayCol: 0xff8c24, moteCols: [0xfde047, 0xf97316, 0xef4444], fgCol: 0x1c0806, rayAlpha: 0.22 },
-  THUNDER:  { rayCol: 0x7dd3fc, moteCols: [0xfef08a, 0x38bdf8, 0xe879f9], fgCol: 0x0b0a24, rayAlpha: 0.20 },
-  ICE:      { rayCol: 0x5eead4, moteCols: [0xe0f2fe, 0x7dd3fc, 0xffffff], fgCol: 0x082038, rayAlpha: 0.24 },
-  SPACE:    { rayCol: 0xe879f9, moteCols: [0xfde047, 0x67e8f9, 0xf472b6], fgCol: 0x0c0524, rayAlpha: 0.22 }
+  MUSHROOM: { rayCol: 0xffe89e, moteCols: [0xfef08a, 0x86efac, 0xd9f99d], fgCol: 0x0b2914, rayAlpha: 0.08 },
+  WATER:    { rayCol: 0x38bdf8, moteCols: [0x67e8f9, 0x38bdf8, 0xbae6fd], fgCol: 0x062436, rayAlpha: 0.09 },
+  FIRE:     { rayCol: 0xff7b1c, moteCols: [0xfde047, 0xf97316, 0xef4444], fgCol: 0x1c0806, rayAlpha: 0.09 },
+  THUNDER:  { rayCol: 0x60a5fa, moteCols: [0xfef08a, 0x38bdf8, 0xc084fc], fgCol: 0x0b0a24, rayAlpha: 0.08 },
+  ICE:      { rayCol: 0x38bdf8, moteCols: [0xbae6fd, 0x7dd3fc, 0x67e8f9], fgCol: 0x082038, rayAlpha: 0.07 },
+  SPACE:    { rayCol: 0xc084fc, moteCols: [0xfde047, 0x67e8f9, 0xf472b6], fgCol: 0x0c0524, rayAlpha: 0.09 }
 };
 
 function setupParallaxBackdrop(theme) {
@@ -509,7 +509,7 @@ function setupParallaxBackdrop(theme) {
   // Layer 1: Far Hand-Painted Backdrop Plane (Mirrored seamless horizontal parallax)
   const farMat = new THREE.MeshBasicMaterial({
     map: bgTex,
-    color: 0xffffff,
+    color: 0xc2cedd,
     fog: false,
     depthWrite: false
   });
@@ -567,7 +567,7 @@ function setupParallaxBackdrop(theme) {
       map: i % 3 === 0 ? vfxTextures.star : vfxTextures.glow,
       color: col,
       transparent: true,
-      opacity: 0.45 + Math.random() * 0.4,
+      opacity: 0.24 + Math.random() * 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false
@@ -1294,10 +1294,10 @@ function handleResize() {
 }
 
 // 3-Point Studio Lighting
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x1e293b, 1.08);
+const hemiLight = new THREE.HemisphereLight(0xf1f5f9, 0x1e293b, 0.62);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.48);
+const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.90);
 dirLight.position.set(14, 24, 16);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set(1024, 1024);
@@ -1309,7 +1309,7 @@ dirLight.shadow.camera.bottom = -10;
 scene.add(dirLight);
 scene.add(dirLight.target);
 
-const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.38);
 rimLight.position.set(-14, 10, -14);
 scene.add(rimLight);
 
@@ -2103,7 +2103,7 @@ function createPortal3D(x, y) {
     pg.add(pivot);
     rings.push(pivot);
   }
-  pg.add(new THREE.PointLight(0x38bdf8, 2.8, 13));
+  pg.add(new THREE.PointLight(0x38bdf8, 1.15, 11));
   pg.position.set(x, y, 0);
   worldGroup.add(pg);
   return { x, y, r: 1.9, group: pg, rings, vortexUniforms };
@@ -2235,15 +2235,19 @@ function createBoss3D(theme) {
   };
   const cfg = BOSS_CFG[theme] || BOSS_CFG.MUSHROOM;
 
-  // Custom 2.5D Hybrid Hand-Painted Boss Shader (supports Hit-Flash, Phase-2 Rage Rim & Smooth Flip)
-  const loadedTex = bossSpriteTextures[theme] || null;
+  // 3-Pose 2.5D Hybrid Hand-Painted Boss Shader (Idle / Attack / Rage with smooth crossfade!)
+  const poseSet = bossSpriteTextures[theme] || {};
   const fallbackTex = vfxTextures.glow;
+  const idleTex = poseSet.idle || fallbackTex;
   const bossShaderMat = new THREE.ShaderMaterial({
     uniforms: {
-      uMap: { value: loadedTex || fallbackTex },
-      uHasMap: { value: loadedTex ? 1.0 : 0.0 },
+      uMap: { value: idleTex },
+      uPrevMap: { value: idleTex },
+      uBlend: { value: 1.0 },
+      uHasMap: { value: poseSet.idle ? 1.0 : 0.0 },
       uHitFlash: { value: 0.0 },
       uPhase2: { value: 0.0 },
+      uActionGlow: { value: 0.0 },
       uTime: { value: 0.0 },
       uFlipX: { value: 1.0 },
       uRageColor: { value: new THREE.Color(cfg.rage) }
@@ -2251,21 +2255,25 @@ function createBoss3D(theme) {
     vertexShader: `
       uniform float uTime;
       uniform float uPhase2;
+      uniform float uActionGlow;
       varying vec2 vUv;
       void main() {
         vUv = uv;
         vec3 pos = position;
-        // Subtle organic breathing & cape/aura sway along upper silhouette
         float upper = smoothstep(0.15, 0.95, uv.y);
-        pos.x += sin(uTime * (2.6 + uPhase2 * 2.4) + uv.y * 3.5) * 0.06 * upper;
+        float swayAmp = 0.055 + uActionGlow * 0.035;
+        pos.x += sin(uTime * (2.6 + uPhase2 * 2.2) + uv.y * 3.5) * swayAmp * upper;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
       }
     `,
     fragmentShader: `
       uniform sampler2D uMap;
+      uniform sampler2D uPrevMap;
+      uniform float uBlend;
       uniform float uHasMap;
       uniform float uHitFlash;
       uniform float uPhase2;
+      uniform float uActionGlow;
       uniform float uTime;
       uniform float uFlipX;
       uniform vec3 uRageColor;
@@ -2273,25 +2281,30 @@ function createBoss3D(theme) {
       void main() {
         vec2 uv = vUv;
         if (uFlipX < 0.0) uv.x = 1.0 - uv.x;
-        vec4 tex = texture2D(uMap, uv);
+        vec4 curTex = texture2D(uMap, uv);
+        vec4 tex = curTex;
+        if (uBlend < 0.999) {
+          vec4 prevTex = texture2D(uPrevMap, uv);
+          tex = mix(prevTex, curTex, smoothstep(0.0, 1.0, uBlend));
+        }
         if (tex.a < 0.06) discard;
         vec3 col = tex.rgb;
-        // Phase 2 energetic rim & pulsing intensity
-        if (uPhase2 > 0.01) {
-          float pulse = 0.5 + 0.5 * sin(uTime * 8.0);
-          float edge = 1.0 - smoothstep(0.15, 0.55, tex.a);
-          col = mix(col, col * 1.18 + uRageColor * (0.18 + 0.16 * pulse), uPhase2 * 0.65);
-          col += uRageColor * edge * uPhase2 * 0.9;
+        // Subtle attack/rage energy rim without washing out colors
+        float energy = max(uPhase2, uActionGlow * 0.65);
+        if (energy > 0.01) {
+          float pulse = 0.5 + 0.5 * sin(uTime * 8.5);
+          float edge = 1.0 - smoothstep(0.18, 0.62, tex.a);
+          col = mix(col, col * 1.08 + uRageColor * (0.10 + 0.08 * pulse), energy * 0.45);
+          col += uRageColor * edge * energy * 0.65;
         }
-        // Crisp bright hit-flash when damaged
-        col = mix(col, vec3(1.0, 0.98, 0.92), clamp(uHitFlash, 0.0, 1.0));
+        // Crisp hit-flash when damaged
+        col = mix(col, vec3(1.0, 0.96, 0.88), clamp(uHitFlash * 0.78, 0.0, 0.85));
         gl_FragColor = vec4(col, tex.a);
       }
     `,
     transparent: true,
     side: THREE.DoubleSide,
-    depthWrite: false,
-    toneMapped: false
+    depthWrite: false
   });
 
   const spritePivot = new THREE.Group();
@@ -2301,24 +2314,23 @@ function createBoss3D(theme) {
   spritePivot.add(spriteMesh);
   g.add(spritePivot);
 
-  // Soft 3D Back Aura Glow (triggers Bloom gently behind the boss)
+  // Soft 3D Back Aura Glow behind boss
   const backGlow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: vfxTextures.glow,
     color: cfg.glow,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.30,
     blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false
+    depthWrite: false
   }));
-  backGlow.scale.set(cfg.size * 1.25, cfg.size * 1.15, 1);
+  backGlow.scale.set(cfg.size * 1.18, cfg.size * 1.1, 1);
   backGlow.position.set(0, cfg.yOff, -0.35);
   g.add(backGlow);
 
   // Ground Contact Shadow + Spinning 3D Magic Rune Circle
   const shadowDisc = new THREE.Mesh(
     new THREE.CircleGeometry(1.9, 24),
-    new THREE.MeshBasicMaterial({ color: 0x050714, transparent: true, opacity: 0.42, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0x050714, transparent: true, opacity: 0.48, depthWrite: false })
   );
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.03;
@@ -2326,29 +2338,29 @@ function createBoss3D(theme) {
 
   const runeRing = new THREE.Mesh(
     new THREE.TorusGeometry(2.05, 0.065, 8, 36),
-    new THREE.MeshBasicMaterial({ color: cfg.ring, transparent: true, opacity: 0.72, toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: cfg.ring, transparent: true, opacity: 0.68 })
   );
   runeRing.rotation.x = Math.PI / 2;
   runeRing.position.y = 0.08;
   g.add(runeRing);
 
-  // Orbiting 3D Elemental Shards / Galaxy Rings (blends 2.5D art into 3D space!)
+  // Orbiting 3D Elemental Shards / Galaxy Rings
   const spinPart = new THREE.Group();
   spinPart.position.set(0, cfg.yOff * 0.85, 0);
   if (theme === 'SPACE') {
     const gal1 = new THREE.Mesh(
       new THREE.TorusGeometry(2.85, 0.065, 8, 40),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, toneMapped: false })
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.68 })
     );
     gal1.rotation.x = 1.25; gal1.rotation.y = 0.35;
     const gal2 = new THREE.Mesh(
       new THREE.TorusGeometry(3.25, 0.05, 8, 40),
-      new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.65, toneMapped: false })
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.62 })
     );
     gal2.rotation.x = 1.42; gal2.rotation.y = -0.38;
     spinPart.add(gal1, gal2);
   } else {
-    const shardMat = new THREE.MeshBasicMaterial({ color: cfg.glow, transparent: true, opacity: 0.85, toneMapped: false });
+    const shardMat = new THREE.MeshBasicMaterial({ color: cfg.glow, transparent: true, opacity: 0.8 });
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2;
       const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), shardMat);
@@ -2358,16 +2370,40 @@ function createBoss3D(theme) {
   }
   g.add(spinPart);
 
-  const bossLight = new THREE.PointLight(cfg.glow, 2.2, 15);
-  bossLight.position.set(0, cfg.yOff, 2.5);
+  const bossLight = new THREE.PointLight(cfg.glow, 0.95, 11);
+  bossLight.position.set(0, cfg.yOff, 2.2);
   g.add(bossLight);
 
-  // Compatibility proxy objects for legacy updateBossAI hooks
   const dummyCrown = new THREE.Group();
   const proxyBody = { material: { emissive: new THREE.Color(cfg.emissive) } };
 
   g.userData = {
     is25DHybrid: true,
+    theme,
+    activePose: 'idle',
+    poseBlend: 1.0,
+    setBossPose(nextPose, dtStep) {
+      const set = bossSpriteTextures[theme] || {};
+      const desired = (nextPose === 'attack' && set.attack) ? 'attack'
+                    : (nextPose === 'rage' && set.rage) ? 'rage'
+                    : 'idle';
+      const targetTex = set[desired] || set.idle || fallbackTex;
+      const u = bossShaderMat.uniforms;
+      if (this.activePose !== desired) {
+        u.uPrevMap.value = u.uMap.value || targetTex;
+        u.uMap.value = targetTex;
+        this.activePose = desired;
+        this.poseBlend = 0.0;
+      } else if (u.uMap.value !== targetTex) {
+        u.uMap.value = targetTex;
+      }
+      if (this.poseBlend < 1.0) {
+        this.poseBlend = Math.min(1.0, this.poseBlend + (dtStep || 0.016) * 8.5);
+      }
+      u.uBlend.value = this.poseBlend;
+      const targetGlow = desired === 'rage' ? 1.0 : (desired === 'attack' ? 0.65 : 0.0);
+      u.uActionGlow.value += (targetGlow - u.uActionGlow.value) * Math.min(1, (dtStep || 0.016) * 10);
+    },
     spritePivot,
     spriteMesh,
     bossShaderMat,

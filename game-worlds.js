@@ -109,6 +109,7 @@ function clearWorld() {
   enemyProjectiles = [];
   impactRings = [];
   boss = null;
+  if (typeof exitRpgBossBattle === 'function') exitRpgBossBattle();
   lightningFlashEl.classList.add('hidden');
 }
 
@@ -1353,7 +1354,7 @@ function setupStage1(showBanner = true, subStage = 1) {
   STATE.worldMaxX = 112;
   scene.background = skyTextures.MUSHROOM;
   setupParallaxBackdrop('MUSHROOM');
-  scene.fog = new THREE.FogExp2(0x93c5fd, 0.011);
+  scene.fog = new THREE.FogExp2(0x93c5fd, 0.0052);
   hemiLight.color.setHex(0xf0f9ff); hemiLight.groundColor.setHex(0x14532d);
 
   player.x = 0; player.y = 2.0; player.vx = 0; player.vy = 0;
@@ -1435,7 +1436,7 @@ function setupStage2(subStage = 1) {
   STATE.worldMaxX = 114;
   scene.background = skyTextures.WATER;
   setupParallaxBackdrop('WATER');
-  scene.fog = new THREE.FogExp2(0x0891b2, 0.013);
+  scene.fog = new THREE.FogExp2(0x0891b2, 0.0062);
   hemiLight.color.setHex(0xbae6fd); hemiLight.groundColor.setHex(0x134e4a);
 
   player.x = 0; player.y = 2.0; player.vx = 0; player.vy = 0;
@@ -1511,7 +1512,7 @@ function setupStage3(subStage = 1) {
   STATE.lavaSpawnTimer = 0.75;
   scene.background = skyTextures.FIRE;
   setupParallaxBackdrop('FIRE');
-  scene.fog = new THREE.FogExp2(0x7c1d18, 0.013);
+  scene.fog = new THREE.FogExp2(0x7c1d18, 0.0062);
   hemiLight.color.setHex(0xfed7aa); hemiLight.groundColor.setHex(0x450a0a);
 
   player.x = 0; player.y = 2.0; player.vx = 0; player.vy = 0;
@@ -1603,7 +1604,7 @@ function setupStage4(subStage = 1) {
   STATE.lightningFlash = 0;
   scene.background = skyTextures.THUNDER;
   setupParallaxBackdrop('THUNDER');
-  scene.fog = new THREE.FogExp2(0x1e1b4b, 0.012);
+  scene.fog = new THREE.FogExp2(0x1e1b4b, 0.0058);
   hemiLight.color.setHex(0xc4b5fd); hemiLight.groundColor.setHex(0x0f172a);
 
   player.x = 0; player.y = 2.0; player.vx = 0; player.vy = 0;
@@ -1671,7 +1672,7 @@ function setupStage5(subStage = 1) {
   STATE.icicleTimer = 1.0;
   scene.background = skyTextures.ICE;
   setupParallaxBackdrop('ICE');
-  scene.fog = new THREE.FogExp2(0x7dd3fc, 0.009);
+  scene.fog = new THREE.FogExp2(0x7dd3fc, 0.0042);
   hemiLight.color.setHex(0xe0f2fe); hemiLight.groundColor.setHex(0x0c4a6e);
 
   player.x = 0; player.y = 2.0; player.vx = 0; player.vy = 0;
@@ -1753,7 +1754,7 @@ function setupStage6(subStage = 1) {
   STATE.spaceMeteorTimer = 1.0;
   scene.background = skyTextures.SPACE;
   setupParallaxBackdrop('SPACE');
-  scene.fog = new THREE.FogExp2(0x1e1b4b, 0.008);
+  scene.fog = new THREE.FogExp2(0x1e1b4b, 0.0040);
   hemiLight.color.setHex(0xe879f9); hemiLight.groundColor.setHex(0x0f172a);
 
   player.x = 0; player.y = 2.0; player.vx = 0; player.vy = 0;
@@ -1834,7 +1835,7 @@ function setupBossStage(theme = 'MUSHROOM') {
 
   scene.background = skyTextures[theme] || skyTextures.THUNDER;
   setupParallaxBackdrop(theme);
-  scene.fog = new THREE.FogExp2(theme === 'MUSHROOM' ? 0x93c5fd : (theme === 'WATER' ? 0x0891b2 : (theme === 'FIRE' ? 0x7c1d18 : (theme === 'ICE' ? 0x7dd3fc : 0x1e1b4b))), 0.010);
+  scene.fog = new THREE.FogExp2(theme === 'MUSHROOM' ? 0x93c5fd : (theme === 'WATER' ? 0x0891b2 : (theme === 'FIRE' ? 0x7c1d18 : (theme === 'ICE' ? 0x7dd3fc : 0x1e1b4b))), 0.0055);
 
   player.x = -7.5; player.y = 2.0; player.vx = 0; player.vy = 0;
   player.facing = 1; player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
@@ -2016,6 +2017,7 @@ function spawnElectricWaves3D(cx) {
 // Upgraded 5-Boss AI: Distinct Movement Patterns & Themed Attacks
 // ============================================================
 function spawnBossOrb3D(x, y, vx, vy, color, gravity = 0, radius = 0.52) {
+  if (boss) boss.attackPoseTimer = Math.max(boss.attackPoseTimer || 0, 0.72);
   const mm = new THREE.Mesh(
     new THREE.SphereGeometry(radius, 12, 10),
     new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.72, roughness: 0.2 })
@@ -2026,6 +2028,7 @@ function spawnBossOrb3D(x, y, vx, vy, color, gravity = 0, radius = 0.52) {
 }
 
 function spawnBossShockwavePair(cx, color, speed = 10.5, height = 0.78) {
+  if (boss) boss.attackPoseTimer = Math.max(boss.attackPoseTimer || 0, 0.68);
   [-1, 1].forEach((dir) => {
     const swM = new THREE.Mesh(
       new THREE.BoxGeometry(1.25, height, 1.45),
@@ -2365,6 +2368,9 @@ function updateBossAI(dt) {
   if (boss.hurtTimer > 0) {
     boss.hurtTimer = Math.max(0, boss.hurtTimer - dt);
   }
+  if (boss.attackPoseTimer > 0) {
+    boss.attackPoseTimer = Math.max(0, boss.attackPoseTimer - dt);
+  }
   const bud = boss.mesh.userData || {};
   if (bud.is25DHybrid && bud.bossShaderMat) {
     const u = bud.bossShaderMat.uniforms;
@@ -2372,19 +2378,41 @@ function updateBossAI(dt) {
     u.uHitFlash.value = boss.hurtTimer > 0 ? Math.min(1.0, boss.hurtTimer / 0.14) : 0.0;
     u.uPhase2.value = boss.phaseNum === 2 ? 1.0 : 0.0;
     u.uFlipX.value = boss.facing < 0 ? 1.0 : -1.0;
-    if (bud.spritePivot) {
-      const breath = Math.sin(STATE.time * (boss.phaseNum === 2 ? 5.6 : 3.2));
-      const sx = 1.0 + breath * 0.032 + (boss.hurtTimer > 0 ? 0.08 : 0);
-      const sy = 1.0 - breath * 0.036 - (boss.hurtTimer > 0 ? 0.06 : 0);
-      bud.spritePivot.scale.set(sx, sy, 1.0);
-      const lean = boss.state === 'HYDRO_DASH' ? boss.facing * 0.14 : Math.sin(STATE.time * 2.1) * 0.035;
-      bud.spritePivot.rotation.z += (lean - bud.spritePivot.rotation.z) * Math.min(1, dt * 10);
+
+    // 3-Pose Action State Machine: idle | attack | rage
+    const st = boss.state || '';
+    const isAttackState = (
+      st === 'SPECIAL' || st === 'HYDRO_DASH' || st === 'NOVA_BURST' ||
+      st === 'DASH' || st === 'BEAM' || st === 'BARRAGE' || (boss.attackPoseTimer || 0) > 0
+    );
+    const isRageState = (
+      st === 'JUMP_SLAM' || st === 'BLIZZARD_HOVER' || st === 'INTRO' ||
+      st === 'PHASE2_INTRO' || boss.hurtTimer > 0 || (boss.vy || 0) > 4.0 ||
+      (boss.phaseNum === 2 && Math.sin(STATE.time * 2.2) > 0.68 && !isAttackState)
+    );
+    const desiredPose = isAttackState ? 'attack' : (isRageState ? 'rage' : 'idle');
+    if (typeof bud.setBossPose === 'function') {
+      bud.setBossPose(desiredPose, dt);
     }
-    if (bud.runeRing) bud.runeRing.rotation.z += dt * (boss.phaseNum === 2 ? 3.4 : 1.5);
+
+    if (bud.spritePivot) {
+      const breath = Math.sin(STATE.time * (boss.phaseNum === 2 ? 5.6 : 3.4));
+      const poseScaleBoost = desiredPose === 'rage' ? 0.055 : (desiredPose === 'attack' ? 0.04 : 0.0);
+      const sx = 1.0 + poseScaleBoost + breath * 0.032 + (boss.hurtTimer > 0 ? 0.07 : 0);
+      const sy = 1.0 + poseScaleBoost - breath * 0.036 - (boss.hurtTimer > 0 ? 0.05 : 0);
+      bud.spritePivot.scale.set(sx, sy, 1.0);
+      const targetLean = desiredPose === 'attack'
+        ? -boss.facing * 0.09
+        : (st === 'HYDRO_DASH' ? -boss.facing * 0.14 : Math.sin(STATE.time * 2.3) * 0.035);
+      bud.spritePivot.rotation.z += (targetLean - bud.spritePivot.rotation.z) * Math.min(1, dt * 11);
+      const targetBobY = desiredPose === 'rage' ? 0.22 : (desiredPose === 'attack' ? -0.06 : Math.sin(STATE.time * 3.0) * 0.08);
+      bud.spritePivot.position.y += (targetBobY - bud.spritePivot.position.y) * Math.min(1, dt * 10);
+    }
+    if (bud.runeRing) bud.runeRing.rotation.z += dt * (desiredPose === 'rage' ? 4.2 : (boss.phaseNum === 2 ? 3.2 : 1.5));
     if (bud.backGlow) {
-      const gs = (boss.phaseNum === 2 ? 1.18 : 1.0) + Math.sin(STATE.time * 4.5) * 0.08;
-      bud.backGlow.material.opacity = boss.phaseNum === 2 ? 0.62 : 0.38;
-      bud.backGlow.scale.setScalar(6.6 * gs);
+      const gs = (desiredPose === 'rage' ? 1.15 : (boss.phaseNum === 2 ? 1.08 : 0.96)) + Math.sin(STATE.time * 4.5) * 0.06;
+      bud.backGlow.material.opacity = desiredPose === 'rage' ? 0.44 : (boss.phaseNum === 2 ? 0.38 : 0.26);
+      bud.backGlow.scale.setScalar(6.2 * gs);
     }
   } else if (bud.body && bud.body.material && bud.body.material.emissive) {
     bud.body.material.emissive.setHex(boss.hurtTimer > 0 ? 0xffffff : bud.baseEmissive);
@@ -2700,3 +2728,837 @@ function updateBossAI(dt) {
 
   boss.mesh.position.set(boss.x, boss.y, 0);
 }
+
+// ============================================================
+// Turn-Based RPG Boss Battle System with Active Timing Bar
+// ============================================================
+const RPG_HERO_SKILLS = {
+  fire:   { name: '🔥 Flame Slash',  cost: 30, desc: 'ใช้ 30★ • ดาเมจไฟ+เผา',   baseDmg: 5, effect: 'burn',  col: 0xf97316 },
+  leafy:  { name: '🌿 Nature Bloom', cost: 30, desc: 'ใช้ 30★ • ตี+ฮีล 2♥',     baseDmg: 4, effect: 'heal',  col: 0x22c55e },
+  needle: { name: '⚡ Piercing Dash',cost: 30, desc: 'ใช้ 30★ • เจาะเกราะ/คริ', baseDmg: 6, effect: 'pierce',col: 0x38bdf8 },
+  bomby:  { name: '💣 Mega Blast',   cost: 30, desc: 'ใช้ 30★ • ตีหนัก+สตั๊น',   baseDmg: 6, effect: 'stun',  col: 0xfacc15 }
+};
+
+const RPG_BOSS_SPECS = {
+  MUSHROOM: { atkName: 'พ่นสปอร์พิษ',     ultName: 'กระโดดทับคลื่นสปอร์ยักษ์!', col: 0xc084fc, gimmick: 'poison' },
+  WATER:    { atkName: 'ลำน้ำแรงดันสูง',   ultName: 'คลื่นสึนามิถล่มอารีนา!',   col: 0x22d3ee, gimmick: 'shield' },
+  FIRE:     { atkName: 'ลูกไฟลาวาเพลิง',   ultName: 'ระเบิดภูเขาไฟพิโรธ!',      col: 0xf97316, gimmick: 'heavy'  },
+  THUNDER:  { atkName: 'สายฟ้าฟาดคู่',     ultName: 'พายุอัสนีบาตทลายฟ้า!',     col: 0xfacc15, gimmick: 'fast'   },
+  ICE:      { atkName: 'หอกน้ำแข็งเยือกแข็ง', ultName: 'พายุหิมะแช่แข็ง!',       col: 0x7dd3fc, gimmick: 'chill'  },
+  SPACE:    { atkName: 'ลำแสงคอสมิกโนวา',  ultName: 'หลุมดำกลืนกินดวงดาว!',     col: 0xe879f9, gimmick: 'drain'  }
+};
+
+const RPG = {
+  active: false,
+  phase: 'INTRO', // INTRO | PLAYER_MENU | TIMING_ATK | HERO_ANIM | BOSS_WINDUP | TIMING_DEF | BOSS_ANIM | PHASE2_CUTSCENE | VICTORY
+  timer: 0,
+  turnCount: 0,
+  pendingAction: null, // attack | skill | burst
+  guarding: false,
+  playerPoison: 0,
+  bossBurn: 0,
+  bossStunned: false,
+  bossShield: false,
+  bossCharging: false,
+  bossIntentText: '',
+  heroBaseX: -5.2,
+  bossBaseX: 5.4,
+  camFocusX: 0.1,
+  camFocusZ: 16.5,
+  // Active Timing Bar state
+  timing: {
+    active: false,
+    mode: 'attack', // attack | defense
+    pos: 0,         // 0..1
+    dir: 1,
+    speed: 1.45,
+    goodStart: 0.28,
+    goodEnd: 0.72,
+    perfStart: 0.43,
+    perfEnd: 0.57,
+    resolved: false,
+    result: 'miss' // perfect | good | miss
+  },
+  // Animation state
+  anim: {
+    t: 0,
+    dur: 0.6,
+    result: 'good',
+    dmg: 0,
+    hitDone: false,
+    projMesh: null
+  }
+};
+
+function getRpgEls() {
+  return {
+    platFooter: document.getElementById('platform-controls'),
+    rpgFooter: document.getElementById('rpg-controls'),
+    statusBar: document.getElementById('rpg-status-bar'),
+    turnPill: document.getElementById('rpg-turn-pill'),
+    intentEl: document.getElementById('rpg-boss-intent'),
+    badgesEl: document.getElementById('rpg-badges'),
+    floatLayer: document.getElementById('rpg-float-layer'),
+    timingWrap: document.getElementById('rpg-timing-wrap'),
+    timingLabel: document.getElementById('rpg-timing-label'),
+    timingGood: document.getElementById('rpg-timing-good'),
+    timingPerf: document.getElementById('rpg-timing-perfect'),
+    timingCursor: document.getElementById('rpg-timing-cursor'),
+    timingTap: document.getElementById('rpg-timing-tap'),
+    btnAtk: document.getElementById('rpg-btn-attack'),
+    btnSkill: document.getElementById('rpg-btn-skill'),
+    btnGuard: document.getElementById('rpg-btn-guard'),
+    btnBurst: document.getElementById('rpg-btn-burst'),
+    skillName: document.getElementById('rpg-skill-name'),
+    skillCost: document.getElementById('rpg-skill-cost'),
+    burstName: document.getElementById('rpg-burst-name'),
+    burstCost: document.getElementById('rpg-burst-cost')
+  };
+}
+
+function setRpgUIVisible(show) {
+  const el = getRpgEls();
+  if (el.platFooter) el.platFooter.classList.toggle('hidden', show);
+  if (el.rpgFooter) el.rpgFooter.classList.toggle('hidden', !show);
+  if (el.statusBar) el.statusBar.classList.toggle('hidden', !show);
+  if (el.floatLayer) el.floatLayer.classList.toggle('hidden', !show);
+  if (!show && el.timingWrap) el.timingWrap.classList.add('hidden');
+}
+
+function spawnRpgPopup(text, side, colorClass) {
+  const el = getRpgEls();
+  if (!el.floatLayer) return;
+  const div = document.createElement('div');
+  div.className = 'rpg-float-pop text-lg sm:text-2xl ' + (colorClass || 'text-amber-300');
+  div.textContent = text;
+  const xPct = side === 'boss' ? (66 + (Math.random() - 0.5) * 8) : (side === 'center' ? 50 : (30 + (Math.random() - 0.5) * 8));
+  const yPct = side === 'center' ? 38 : (42 + (Math.random() - 0.5) * 8);
+  div.style.left = xPct + '%';
+  div.style.top = yPct + '%';
+  el.floatLayer.appendChild(div);
+  setTimeout(() => { if (div.parentNode) div.parentNode.removeChild(div); }, 1080);
+}
+
+function updateRpgButtonsAndBadges() {
+  const el = getRpgEls();
+  const charId = (shopData && shopData.selected) || 'fire';
+  const sk = RPG_HERO_SKILLS[charId] || RPG_HERO_SKILLS.fire;
+  const canAct = RPG.active && RPG.phase === 'PLAYER_MENU';
+  const star = STATE.starEnergy || 0;
+
+  if (el.skillName) el.skillName.textContent = sk.name;
+  if (el.skillCost) el.skillCost.textContent = sk.desc;
+
+  const isBurstReady = star >= 100;
+  if (el.burstName) el.burstName.textContent = isBurstReady ? '💥 Star Burst!' : '💚 ฟื้นพลัง';
+  if (el.burstCost) el.burstCost.textContent = isBurstReady ? 'ใช้ 100★ • อัลติเมต!' : 'ใช้ 40★ • +2 ♥';
+
+  if (el.btnAtk) el.btnAtk.disabled = !canAct;
+  if (el.btnGuard) el.btnGuard.disabled = !canAct;
+  if (el.btnSkill) el.btnSkill.disabled = !canAct || star < sk.cost;
+  if (el.btnBurst) {
+    const canHeal = !isBurstReady && star >= 40 && player.hp < player.maxHp;
+    el.btnBurst.disabled = !canAct || (!isBurstReady && !canHeal);
+    el.btnBurst.className = 'game-btn rpg-cmd-btn py-2.5 px-2.5 rounded-2xl border-2 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer ' + (
+      isBurstReady
+        ? 'bg-gradient-to-b from-yellow-300 via-fuchsia-400 to-purple-600 border-yellow-200 text-slate-950 animate-pulse'
+        : 'bg-gradient-to-b from-fuchsia-500 to-purple-700 border-fuchsia-300/70 text-white'
+    );
+  }
+
+  if (el.intentEl) {
+    if (RPG.bossCharging) {
+      const spec = RPG_BOSS_SPECS[boss ? boss.theme : 'MUSHROOM'] || RPG_BOSS_SPECS.MUSHROOM;
+      el.intentEl.textContent = '⚠️ บอสกำลังชาร์จ: ' + spec.ultName + ' (แนะนำกดป้องกัน!)';
+      el.intentEl.classList.remove('hidden');
+    } else {
+      el.intentEl.classList.add('hidden');
+    }
+  }
+
+  if (el.badgesEl) {
+    const badges = [];
+    if (RPG.guarding) badges.push('<span class="px-2 py-0.5 rounded-full bg-emerald-900/90 border border-emerald-400/70 text-emerald-200 text-[10px] font-bold">🛡️ ตั้งการ์ดอยู่</span>');
+    if (RPG.playerPoison > 0) badges.push('<span class="px-2 py-0.5 rounded-full bg-purple-900/90 border border-purple-400/70 text-purple-200 text-[10px] font-bold">☠️ พิษ (' + RPG.playerPoison + ')</span>');
+    if (RPG.bossBurn > 0) badges.push('<span class="px-2 py-0.5 rounded-full bg-orange-900/90 border border-orange-400/70 text-orange-200 text-[10px] font-bold">🔥 บอสติดเผา (' + RPG.bossBurn + ')</span>');
+    if (RPG.bossShield) badges.push('<span class="px-2 py-0.5 rounded-full bg-cyan-900/90 border border-cyan-300/70 text-cyan-200 text-[10px] font-bold">💧 เกราะน้ำบอส</span>');
+    if (RPG.bossStunned) badges.push('<span class="px-2 py-0.5 rounded-full bg-amber-900/90 border border-amber-300/70 text-amber-200 text-[10px] font-bold">💫 บอสมึนงง!</span>');
+    el.badgesEl.innerHTML = badges.join('');
+  }
+}
+
+function setRpgTurnText(msg, tone) {
+  const el = getRpgEls();
+  if (!el.turnPill) return;
+  el.turnPill.textContent = msg;
+  const cls = tone === 'boss'
+    ? 'bg-rose-950/90 border-rose-400/70 text-rose-200'
+    : (tone === 'win'
+        ? 'bg-emerald-950/90 border-emerald-300/80 text-emerald-200'
+        : 'bg-slate-950/88 border-amber-300/65 text-amber-200');
+  el.turnPill.className = 'px-3.5 py-1 rounded-full border text-xs sm:text-sm font-extrabold shadow-lg backdrop-blur-sm text-center ' + cls;
+}
+
+function initRpgBossBattle() {
+  RPG.active = true;
+  RPG.phase = 'INTRO';
+  RPG.timer = 1.05;
+  RPG.turnCount = 0;
+  RPG.pendingAction = null;
+  RPG.guarding = false;
+  RPG.playerPoison = 0;
+  RPG.bossBurn = 0;
+  RPG.bossStunned = false;
+  RPG.bossShield = false;
+  RPG.bossCharging = false;
+  RPG.timing.active = false;
+  RPG.camFocusX = 0.1;
+  RPG.camFocusZ = 16.5;
+
+  // Place hero & boss in classic 2.5D RPG duel positions
+  player.x = RPG.heroBaseX;
+  player.y = 0;
+  player.vx = 0;
+  player.vy = 0;
+  player.facing = 1;
+  player.invulnTimer = 0;
+  player.trappedBubble = 0;
+  player.frozenHits = 0;
+  heroMesh.visible = true;
+  heroMesh.position.set(player.x, 0.72, 0);
+  heroMesh.rotation.set(0, Math.PI * 0.25, 0);
+
+  if (boss) {
+    boss.x = RPG.bossBaseX;
+    boss.y = 0;
+    boss.vx = 0;
+    boss.vy = 0;
+    boss.facing = -1;
+    boss.vulnerable = true;
+    boss.state = 'INTRO';
+    boss.mesh.position.set(boss.x, 0, 0);
+    boss.mesh.visible = true;
+    if (bossShieldMesh) bossShieldMesh.visible = false;
+    if (bossLavaMesh) bossLavaMesh.visible = false;
+    if (bossPoisonMesh) bossPoisonMesh.visible = false;
+  }
+
+  // Ensure player starts with at least 35 Star Energy so Skill is reachable fast
+  STATE.starEnergy = Math.max(STATE.starEnergy || 0, 35);
+  setRpgUIVisible(true);
+  setRpgTurnText('⚔️ เข้าสู่ศึกบอส Turn-Based RPG!', 'player');
+  updateRpgButtonsAndBadges();
+  updateHUD();
+}
+
+function exitRpgBossBattle() {
+  RPG.active = false;
+  RPG.timing.active = false;
+  if (RPG.anim.projMesh) {
+    worldGroup.remove(RPG.anim.projMesh);
+    RPG.anim.projMesh = null;
+  }
+  setRpgUIVisible(false);
+}
+
+function startRpgTimingBar(mode, opts) {
+  const el = getRpgEls();
+  const t = RPG.timing;
+  t.active = true;
+  t.mode = mode;
+  t.pos = 0.02;
+  t.dir = 1;
+  t.resolved = false;
+  t.result = 'miss';
+  t.speed = (opts && opts.speed) || 1.45;
+  t.goodStart = (opts && opts.goodStart != null) ? opts.goodStart : 0.28;
+  t.goodEnd = (opts && opts.goodEnd != null) ? opts.goodEnd : 0.72;
+  t.perfStart = (opts && opts.perfStart != null) ? opts.perfStart : 0.43;
+  t.perfEnd = (opts && opts.perfEnd != null) ? opts.perfEnd : 0.57;
+
+  if (el.timingGood) {
+    el.timingGood.style.left = (t.goodStart * 100) + '%';
+    el.timingGood.style.width = ((t.goodEnd - t.goodStart) * 100) + '%';
+  }
+  if (el.timingPerf) {
+    el.timingPerf.style.left = (t.perfStart * 100) + '%';
+    el.timingPerf.style.width = ((t.perfEnd - t.perfStart) * 100) + '%';
+  }
+  if (el.timingCursor) el.timingCursor.style.left = '2%';
+  if (el.timingLabel) {
+    el.timingLabel.textContent = mode === 'defense'
+      ? (RPG.guarding ? '🛡️ กดตรงโซนทองเพื่อ PERFECT GUARD + สวนกลับ!' : '🛡️ กดจังหวะหลบ/บล็อกการโจมตีบอส!')
+      : '⚡ กดตรงโซนสีทองเพื่อติด CRITICAL!';
+  }
+  if (el.timingTap) {
+    el.timingTap.textContent = mode === 'defense' ? '🛡️ กดป้องกันเดี๋ยวนี้! (TAP / SPACE)' : '⚔️ ฟาดจังหวะทอง! (TAP / SPACE)';
+    el.timingTap.className = 'game-btn w-full py-2.5 rounded-xl font-black text-sm sm:text-base shadow-lg cursor-pointer ' + (
+      mode === 'defense'
+        ? 'bg-gradient-to-r from-emerald-300 via-cyan-300 to-sky-400 text-slate-950'
+        : 'bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 text-slate-950'
+    );
+  }
+  if (el.timingWrap) el.timingWrap.classList.remove('hidden');
+}
+
+function stopRpgTimingBar() {
+  const el = getRpgEls();
+  RPG.timing.active = false;
+  if (el.timingWrap) el.timingWrap.classList.add('hidden');
+}
+
+function triggerRpgTimingTap() {
+  if (!RPG.active || !RPG.timing.active || RPG.timing.resolved) return;
+  const t = RPG.timing;
+  t.resolved = true;
+  if (t.pos >= t.perfStart && t.pos <= t.perfEnd) {
+    t.result = 'perfect';
+    AudioFX.star();
+  } else if (t.pos >= t.goodStart && t.pos <= t.goodEnd) {
+    t.result = 'good';
+    AudioFX.hit();
+  } else {
+    t.result = 'miss';
+    AudioFX.hurt();
+  }
+  stopRpgTimingBar();
+
+  if (t.mode === 'attack') {
+    beginHeroAttackAnim(t.result);
+  } else {
+    beginBossAttackAnim(t.result);
+  }
+}
+
+function onRpgCommand(cmd) {
+  if (!RPG.active || RPG.phase !== 'PLAYER_MENU' || !boss) return;
+  const charId = (shopData && shopData.selected) || 'fire';
+  const sk = RPG_HERO_SKILLS[charId] || RPG_HERO_SKILLS.fire;
+  RPG.guarding = false;
+
+  if (cmd === 'guard') {
+    RPG.guarding = true;
+    STATE.starEnergy = Math.min(100, (STATE.starEnergy || 0) + 25);
+    AudioFX.star();
+    spawnParticles3D(player.x, 1.1, 16, [0x34d399, 0x38bdf8, 0xffffff], 2, 6, 0.45);
+    spawnRpgPopup('🛡️ GUARD! +25★', 'hero', 'text-emerald-300');
+    updateHUD();
+    startBossTurnPhase();
+    return;
+  }
+
+  if (cmd === 'burst') {
+    if ((STATE.starEnergy || 0) >= 100) {
+      STATE.starEnergy = 0;
+      RPG.pendingAction = 'burst';
+      RPG.phase = 'TIMING_ATK';
+      updateRpgButtonsAndBadges();
+      setRpgTurnText('💥 STARLIGHT BURST! กดจังหวะทองให้เป๊ะ!', 'player');
+      startRpgTimingBar('attack', { speed: 1.55, goodStart: 0.24, goodEnd: 0.76, perfStart: 0.41, perfEnd: 0.59 });
+      updateHUD();
+    } else if ((STATE.starEnergy || 0) >= 40 && player.hp < player.maxHp) {
+      STATE.starEnergy = Math.max(0, STATE.starEnergy - 40);
+      player.hp = Math.min(player.maxHp, player.hp + 2);
+      RPG.playerPoison = 0;
+      AudioFX.coin();
+      spawnParticles3D(player.x, 1.2, 22, [0x4ade80, 0xfde047, 0xffffff], 2, 7, 0.6);
+      spawnRpgPopup('💚 +2 HP!', 'hero', 'text-emerald-300');
+      updateHUD();
+      startBossTurnPhase();
+    }
+    return;
+  }
+
+  if (cmd === 'skill') {
+    if ((STATE.starEnergy || 0) < sk.cost) return;
+    STATE.starEnergy = Math.max(0, STATE.starEnergy - sk.cost);
+    RPG.pendingAction = 'skill';
+    RPG.phase = 'TIMING_ATK';
+    updateRpgButtonsAndBadges();
+    setRpgTurnText(sk.name + '! กดจังหวะทอง!', 'player');
+    startRpgTimingBar('attack', { speed: 1.5, goodStart: 0.26, goodEnd: 0.74, perfStart: 0.42, perfEnd: 0.58 });
+    updateHUD();
+    return;
+  }
+
+  // Default: Attack
+  RPG.pendingAction = 'attack';
+  RPG.phase = 'TIMING_ATK';
+  updateRpgButtonsAndBadges();
+  setRpgTurnText('⚔️ กดจังหวะเพื่อฟาดโจมตี!', 'player');
+  startRpgTimingBar('attack', { speed: 1.38, goodStart: 0.25, goodEnd: 0.75, perfStart: 0.42, perfEnd: 0.58 });
+}
+
+function beginHeroAttackAnim(timingResult) {
+  RPG.phase = 'HERO_ANIM';
+  RPG.anim.t = 0;
+  RPG.anim.dur = RPG.pendingAction === 'burst' ? 0.95 : 0.72;
+  RPG.anim.result = timingResult;
+  RPG.anim.hitDone = false;
+  updateRpgButtonsAndBadges();
+}
+
+function applyHeroAttackImpact() {
+  if (!boss) return;
+  const charId = (shopData && shopData.selected) || 'fire';
+  const sk = RPG_HERO_SKILLS[charId] || RPG_HERO_SKILLS.fire;
+  const res = RPG.anim.result;
+  const mult = res === 'perfect' ? 1.65 : (res === 'good' ? 1.15 : 0.75);
+
+  let base = 3;
+  let col = 0xfde047;
+  if (RPG.pendingAction === 'attack') {
+    base = 3;
+    STATE.starEnergy = Math.min(100, (STATE.starEnergy || 0) + (res === 'perfect' ? 24 : 18));
+  } else if (RPG.pendingAction === 'skill') {
+    base = sk.baseDmg;
+    col = sk.col;
+  } else if (RPG.pendingAction === 'burst') {
+    base = 9;
+    col = 0xe879f9;
+  }
+
+  let dmg = Math.max(1, Math.round(base * mult));
+  // Fire melts Ice shield / Needle pierces Water shield
+  const pierced = (RPG.pendingAction === 'skill' && sk.effect === 'pierce') || RPG.pendingAction === 'burst' || res === 'perfect';
+  if (RPG.bossShield && !pierced) {
+    dmg = Math.max(1, Math.round(dmg * 0.5));
+    spawnRpgPopup('💧 เกราะลดดาเมจ!', 'boss', 'text-cyan-300');
+  } else if (RPG.bossShield && pierced) {
+    RPG.bossShield = false;
+    if (bossShieldMesh) bossShieldMesh.visible = false;
+    spawnRpgPopup('💥 ทำลายเกราะน้ำ!', 'boss', 'text-sky-200');
+  }
+
+  // Hero Skill bonus effects
+  if (RPG.pendingAction === 'skill') {
+    if (sk.effect === 'burn') {
+      RPG.bossBurn = 2;
+      spawnRpgPopup('🔥 ติดเผาไหม้!', 'boss', 'text-orange-300');
+    } else if (sk.effect === 'heal') {
+      player.hp = Math.min(player.maxHp, player.hp + 2);
+      RPG.playerPoison = 0;
+      spawnRpgPopup('💚 +2 HP!', 'hero', 'text-emerald-300');
+    } else if (sk.effect === 'stun' && (res === 'perfect' || RPG.bossCharging)) {
+      RPG.bossStunned = true;
+      RPG.bossCharging = false;
+      spawnRpgPopup('💫 บอสติดสตั๊น!', 'boss', 'text-yellow-300');
+    }
+  }
+  if (RPG.pendingAction === 'burst' && RPG.bossCharging) {
+    RPG.bossCharging = false;
+    spawnRpgPopup('💥 ขัดจังหวะท่าใหญ่!', 'boss', 'text-fuchsia-300');
+  }
+
+  // Bonus elemental damage: Fire vs Ice Boss
+  if (charId === 'fire' && boss.theme === 'ICE') dmg += 1;
+
+  // Apply damage directly to boss
+  boss.hp = Math.max(0, boss.hp - dmg);
+  boss.hurtTimer = 0.28;
+  addScoreAndCoins(dmg * 55);
+  AudioFX.hit();
+  addShake(RPG.pendingAction === 'burst' ? 0.42 : 0.22, RPG.pendingAction === 'burst' ? 0.42 : 0.26);
+  spawnParticles3D(boss.x, 2.2, RPG.pendingAction === 'burst' ? 42 : 24, [col, 0xfde047, 0xffffff], 3, 11, 0.65);
+
+  const label = res === 'perfect'
+    ? `⚡ -${dmg} CRIT!`
+    : (res === 'good' ? `⚔️ -${dmg} GOOD!` : `-${dmg}`);
+  spawnRpgPopup(label, 'boss', res === 'perfect' ? 'text-yellow-300' : (res === 'good' ? 'text-amber-200' : 'text-slate-200'));
+  updateHUD();
+  updateRpgButtonsAndBadges();
+
+  // Check Phase 2 or Victory
+  if (boss.hp <= 0) {
+    if (boss.phaseNum === 1) {
+      boss.phaseNum = 2;
+      boss.maxHp = Math.max(14, Math.round(boss.maxHp * 1.25));
+      boss.hp = boss.maxHp;
+      RPG.bossCharging = true;
+      RPG.bossStunned = false;
+      RPG.phase = 'PHASE2_CUTSCENE';
+      RPG.timer = 1.45;
+      AudioFX.bossSlam();
+      addShake(0.45, 0.42);
+      spawnParticles3D(boss.x, 2.5, 48, [0xf97316, 0xef4444, 0xfde047, 0xffffff], 4, 12, 0.85);
+      spawnRpgPopup('🔥 PHASE 2: ENRAGED!', 'center', 'text-rose-400');
+      setRpgTurnText('🔥 บอสเข้าสู่ร่าง 2 พิโรธ! ระวังท่าไม้ตาย!', 'boss');
+      updateHUD();
+      updateRpgButtonsAndBadges();
+      return;
+    }
+    // Boss Defeated!
+    exitRpgBossBattle();
+    if (boss.theme === 'SPACE') {
+      triggerFinale();
+    } else {
+      boss.state = 'DEFEATED';
+      boss.mesh.visible = false;
+      STATE.bossClearTimer = 1.35;
+      addScoreAndCoins(500);
+      player.hp = Math.min(player.maxHp, player.hp + 1);
+      AudioFX.portal();
+      addShake(0.4, 0.4);
+      spawnParticles3D(boss.x, 2.0, 55, [0xfde047, 0xf97316, 0x38bdf8, 0xf472b6, 0xffffff], 4, 13, 1.1);
+      showTip('🎉 ชนะบอสแล้ว! กำลังเปิดประตูมิติสู่โลกถัดไป...', 2.0);
+      updateHUD();
+    }
+  }
+}
+
+function startBossTurnPhase() {
+  if (!boss || boss.state === 'DEFEATED') return;
+  RPG.phase = 'BOSS_WINDUP';
+  RPG.timer = 0.72;
+  updateRpgButtonsAndBadges();
+
+  // Apply Burn tick on boss first
+  if (RPG.bossBurn > 0) {
+    RPG.bossBurn--;
+    boss.hp = Math.max(1, boss.hp - 2);
+    boss.hurtTimer = 0.2;
+    spawnParticles3D(boss.x, 2.2, 14, [0xf97316, 0xfde047], 2, 6, 0.45);
+    spawnRpgPopup('🔥 -2 เผาไหม้', 'boss', 'text-orange-400');
+    updateHUD();
+  }
+
+  if (RPG.bossStunned) {
+    RPG.bossStunned = false;
+    setRpgTurnText('💫 บอสมึนงง! ข้ามเทิร์นบอส!', 'player');
+    spawnRpgPopup('💫 STUNNED!', 'boss', 'text-yellow-300');
+    RPG.timer = 0.95;
+    RPG.bossSkipped = true;
+    updateRpgButtonsAndBadges();
+    return;
+  }
+  RPG.bossSkipped = false;
+
+  const spec = RPG_BOSS_SPECS[boss.theme] || RPG_BOSS_SPECS.MUSHROOM;
+  RPG.turnCount++;
+
+  // Decide if boss charges this turn (telegraphing rage pose!)
+  if (!RPG.bossCharging && (RPG.turnCount % 3 === 0 || (boss.phaseNum === 2 && RPG.turnCount % 2 === 0 && Math.random() < 0.6))) {
+    RPG.bossCharging = true;
+    if (spec.gimmick === 'shield') {
+      RPG.bossShield = true;
+      if (bossShieldMesh) { bossShieldMesh.visible = true; bossShieldMesh.position.set(boss.x, 2.4, 0); }
+    }
+    boss.state = 'BLIZZARD_HOVER'; // triggers rage pose!
+    AudioFX.bossSlam();
+    addShake(0.22, 0.2);
+    spawnParticles3D(boss.x, 2.3, 28, [spec.col, 0xffffff, 0xfde047], 3, 8, 0.6);
+    setRpgTurnText('⚠️ บอสชาร์จพลัง: ' + spec.ultName, 'boss');
+    spawnRpgPopup('⚠️ CHARGING!', 'boss', 'text-rose-300');
+    RPG.bossChargedOnly = true;
+    RPG.timer = 1.15;
+    updateRpgButtonsAndBadges();
+    return;
+  }
+
+  RPG.bossChargedOnly = false;
+  setRpgTurnText(RPG.bossCharging ? ('💥 บอสปล่อยท่าไม้ตาย: ' + spec.ultName) : ('👹 บอสโจมตี: ' + spec.atkName), 'boss');
+}
+
+function beginBossDefenseTiming() {
+  if (!boss) return;
+  const spec = RPG_BOSS_SPECS[boss.theme] || RPG_BOSS_SPECS.MUSHROOM;
+  RPG.phase = 'TIMING_DEF';
+  boss.attackPoseTimer = 1.3;
+  const baseSpd = (spec.gimmick === 'fast' ? 1.72 : 1.42) + (boss.phaseNum === 2 ? 0.18 : 0);
+  // Guarding widens the Perfect & Good defense windows!
+  const perfHalf = RPG.guarding ? 0.105 : 0.068;
+  const goodHalf = RPG.guarding ? 0.28 : 0.20;
+  startRpgTimingBar('defense', {
+    speed: baseSpd,
+    goodStart: 0.5 - goodHalf,
+    goodEnd: 0.5 + goodHalf,
+    perfStart: 0.5 - perfHalf,
+    perfEnd: 0.5 + perfHalf
+  });
+}
+
+function beginBossAttackAnim(defResult) {
+  RPG.phase = 'BOSS_ANIM';
+  RPG.anim.t = 0;
+  RPG.anim.dur = 0.78;
+  RPG.anim.result = defResult;
+  RPG.anim.hitDone = false;
+  boss.attackPoseTimer = 0.9;
+  const spec = RPG_BOSS_SPECS[boss.theme] || RPG_BOSS_SPECS.MUSHROOM;
+  // Spawn a glowing 3D energy orb flying from boss to hero
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(RPG.bossCharging ? 0.78 : 0.52, 16, 12),
+    new THREE.MeshBasicMaterial({ color: spec.col })
+  );
+  orb.position.set(boss.x - 1.2, 2.2, 0.3);
+  worldGroup.add(orb);
+  RPG.anim.projMesh = orb;
+  AudioFX.bossSlam();
+}
+
+function applyBossAttackImpact() {
+  if (!boss) return;
+  const spec = RPG_BOSS_SPECS[boss.theme] || RPG_BOSS_SPECS.MUSHROOM;
+  const defRes = RPG.anim.result;
+  const isUlt = RPG.bossCharging;
+  RPG.bossCharging = false;
+
+  let rawDmg = isUlt ? 2 : 1;
+  if (spec.gimmick === 'heavy' && isUlt) rawDmg = 3;
+
+  let finalDmg = rawDmg;
+  if (defRes === 'perfect') {
+    finalDmg = 0;
+    AudioFX.star();
+    spawnParticles3D(player.x, 1.2, 26, [0x34d399, 0xfde047, 0xffffff], 3, 9, 0.55);
+    spawnRpgPopup('✨ PERFECT GUARD! สวนกลับ!', 'hero', 'text-emerald-300');
+    // Counter-attack boss!
+    const counterDmg = 2;
+    boss.hp = Math.max(1, boss.hp - counterDmg);
+    boss.hurtTimer = 0.24;
+    spawnParticles3D(boss.x, 2.0, 16, [0xfde047, 0x38bdf8], 2, 7, 0.45);
+    spawnRpgPopup(`⚡ COUNTER -${counterDmg}!`, 'boss', 'text-cyan-300');
+  } else if (defRes === 'good' || RPG.guarding) {
+    finalDmg = Math.max(0, rawDmg - 1);
+    if (finalDmg === 0) {
+      AudioFX.star();
+      spawnRpgPopup('🛡️ BLOCKED!', 'hero', 'text-sky-300');
+    } else {
+      AudioFX.hurt();
+      spawnRpgPopup(`🛡️ -${finalDmg} HP (ลดดาเมจ)`, 'hero', 'text-amber-300');
+    }
+  } else {
+    AudioFX.hurt();
+    spawnRpgPopup(`💥 -${finalDmg} HP!`, 'hero', 'text-rose-400');
+    // Boss gimmicks on unguarded hit
+    if (spec.gimmick === 'poison') RPG.playerPoison = 2;
+    if (spec.gimmick === 'drain') {
+      STATE.starEnergy = Math.max(0, (STATE.starEnergy || 0) - 20);
+      spawnRpgPopup('🌌 ดูดเกจ -20★', 'hero', 'text-fuchsia-300');
+    }
+  }
+
+  if (finalDmg > 0) {
+    player.hp = Math.max(0, player.hp - finalDmg);
+    addShake(0.28, 0.3);
+    spawnParticles3D(player.x, 1.0, 18, [0xf43f5e, 0xf97316, 0xffffff], 2, 7, 0.5);
+  }
+  RPG.guarding = false;
+  updateHUD();
+  updateRpgButtonsAndBadges();
+
+  if (player.hp <= 0) {
+    exitRpgBossBattle();
+    triggerGameOver();
+  }
+}
+
+function beginPlayerTurnPhase() {
+  if (!boss || boss.state === 'DEFEATED') return;
+  if (RPG.playerPoison > 0) {
+    RPG.playerPoison--;
+    if (player.hp > 1) {
+      player.hp -= 1;
+      spawnRpgPopup('☠️ -1 พิษ', 'hero', 'text-purple-300');
+      updateHUD();
+    }
+  }
+  RPG.phase = 'PLAYER_MENU';
+  boss.state = RPG.bossCharging ? 'BLIZZARD_HOVER' : 'MOVE_PATTERN';
+  setRpgTurnText('⚔️ เทิร์นของคุณ — เลือกคำสั่ง!', 'player');
+  updateRpgButtonsAndBadges();
+}
+
+function updateRpgBossBattle(dt) {
+  if (!RPG.active || !boss) return;
+
+  // Keep Boss 3-Pose Hybrid Animation alive every frame!
+  if (boss.hurtTimer > 0) boss.hurtTimer = Math.max(0, boss.hurtTimer - dt);
+  if (boss.attackPoseTimer > 0) boss.attackPoseTimer = Math.max(0, boss.attackPoseTimer - dt);
+  const bud = boss.mesh.userData || {};
+  if (bud.is25DHybrid && bud.bossShaderMat) {
+    const u = bud.bossShaderMat.uniforms;
+    u.uTime.value = STATE.time;
+    u.uHitFlash.value = boss.hurtTimer > 0 ? Math.min(1.0, boss.hurtTimer / 0.16) : 0.0;
+    u.uPhase2.value = boss.phaseNum === 2 ? 1.0 : 0.0;
+    u.uFlipX.value = 1.0; // Facing left toward hero
+
+    const desiredPose = (RPG.phase === 'BOSS_ANIM' || (boss.attackPoseTimer || 0) > 0)
+      ? 'attack'
+      : ((RPG.bossCharging || RPG.phase === 'PHASE2_CUTSCENE' || boss.hurtTimer > 0 || RPG.phase === 'INTRO')
+          ? 'rage'
+          : 'idle');
+    if (typeof bud.setBossPose === 'function') bud.setBossPose(desiredPose, dt);
+
+    if (bud.spritePivot) {
+      const breath = Math.sin(STATE.time * (boss.phaseNum === 2 ? 5.2 : 3.2));
+      const boost = desiredPose === 'rage' ? 0.06 : (desiredPose === 'attack' ? 0.05 : 0);
+      bud.spritePivot.scale.set(1.0 + boost + breath * 0.03, 1.0 + boost - breath * 0.032, 1.0);
+      const lean = desiredPose === 'attack' ? 0.10 : Math.sin(STATE.time * 2.0) * 0.03;
+      bud.spritePivot.rotation.z += (lean - bud.spritePivot.rotation.z) * Math.min(1, dt * 10);
+      bud.spritePivot.position.y = desiredPose === 'rage' ? (0.24 + Math.sin(STATE.time * 6) * 0.08) : Math.sin(STATE.time * 2.8) * 0.08;
+    }
+    if (bud.runeRing) bud.runeRing.rotation.z += dt * (RPG.bossCharging ? 4.4 : 1.6);
+    if (bud.spinPart) bud.spinPart.rotation.y += dt * (boss.phaseNum === 2 ? 3.2 : 1.8);
+    if (bud.backGlow) {
+      const gs = (RPG.bossCharging ? 1.18 : 0.96) + Math.sin(STATE.time * 4.5) * 0.06;
+      bud.backGlow.material.opacity = RPG.bossCharging ? 0.45 : 0.26;
+      bud.backGlow.scale.setScalar(6.2 * gs);
+    }
+  }
+  if (bossShieldMesh && bossShieldMesh.visible) {
+    bossShieldMesh.position.set(boss.x, 2.5, 0);
+    bossShieldMesh.rotation.y += dt * 1.4;
+  }
+
+  // Hero idle breathing / lunge motion
+  let targetHeroX = RPG.heroBaseX;
+  let targetHeroY = 0.72 + Math.abs(Math.sin(STATE.time * 4.2)) * 0.12;
+  let targetCamX = 0.1;
+  let targetCamZ = 16.5;
+
+  // Phase machine
+  if (RPG.phase === 'INTRO') {
+    RPG.timer -= dt;
+    if (RPG.timer <= 0) beginPlayerTurnPhase();
+  } else if (RPG.phase === 'PHASE2_CUTSCENE') {
+    RPG.timer -= dt;
+    targetCamX = 2.4; targetCamZ = 13.5;
+    if (RPG.timer <= 0) beginPlayerTurnPhase();
+  } else if (RPG.phase === 'TIMING_ATK' || RPG.phase === 'TIMING_DEF') {
+    const t = RPG.timing;
+    if (t.active && !t.resolved) {
+      t.pos += t.dir * t.speed * dt;
+      if (t.pos >= 1.0) {
+        // Auto-miss if player didn't tap before reaching end
+        t.pos = 1.0;
+        t.resolved = true;
+        t.result = 'miss';
+        stopRpgTimingBar();
+        if (t.mode === 'attack') beginHeroAttackAnim('miss');
+        else beginBossAttackAnim('miss');
+      } else {
+        const el = getRpgEls();
+        if (el.timingCursor) el.timingCursor.style.left = (t.pos * 100) + '%';
+      }
+    }
+  } else if (RPG.phase === 'HERO_ANIM') {
+    RPG.anim.t += dt;
+    const p = Math.min(1, RPG.anim.t / RPG.anim.dur);
+    if (p < 0.45) {
+      const k = p / 0.45;
+      targetHeroX = RPG.heroBaseX + (boss.x - 2.3 - RPG.heroBaseX) * k;
+      targetHeroY = 0.72 + Math.sin(k * Math.PI) * 1.6;
+      targetCamX = 1.8 * k;
+      targetCamZ = RPG.pendingAction === 'burst' ? (16.5 - 3.6 * k) : (16.5 - 1.8 * k);
+    } else {
+      if (!RPG.anim.hitDone) {
+        RPG.anim.hitDone = true;
+        applyHeroAttackImpact();
+        if (!RPG.active || RPG.phase !== 'HERO_ANIM') return;
+      }
+      const k = (p - 0.45) / 0.55;
+      targetHeroX = (boss.x - 2.3) + (RPG.heroBaseX - (boss.x - 2.3)) * k;
+      targetHeroY = 0.72 + Math.sin(k * Math.PI) * 0.9;
+    }
+    if (p >= 1) {
+      startBossTurnPhase();
+    }
+  } else if (RPG.phase === 'BOSS_WINDUP') {
+    RPG.timer -= dt;
+    targetCamX = 1.6; targetCamZ = 15.2;
+    if (RPG.timer <= 0) {
+      if (RPG.bossSkipped || RPG.bossChargedOnly) {
+        beginPlayerTurnPhase();
+      } else {
+        beginBossDefenseTiming();
+      }
+    }
+  } else if (RPG.phase === 'BOSS_ANIM') {
+    RPG.anim.t += dt;
+    const p = Math.min(1, RPG.anim.t / RPG.anim.dur);
+    if (RPG.anim.projMesh) {
+      const k = Math.min(1, p / 0.55);
+      RPG.anim.projMesh.position.x = (boss.x - 1.2) + (RPG.heroBaseX - (boss.x - 1.2)) * k;
+      RPG.anim.projMesh.position.y = 2.2 + (1.0 - 2.2) * k + Math.sin(k * Math.PI) * 0.8;
+      RPG.anim.projMesh.rotation.z += dt * 10;
+    }
+    if (p >= 0.55 && !RPG.anim.hitDone) {
+      RPG.anim.hitDone = true;
+      if (RPG.anim.projMesh) { worldGroup.remove(RPG.anim.projMesh); RPG.anim.projMesh = null; }
+      applyBossAttackImpact();
+      if (!RPG.active || RPG.phase !== 'BOSS_ANIM') return;
+    }
+    if (p >= 1) {
+      beginPlayerTurnPhase();
+    }
+  }
+
+  // Apply Hero & Boss positions smoothly
+  player.x += (targetHeroX - player.x) * Math.min(1, dt * 16);
+  player.y = Math.max(0, targetHeroY - 0.72);
+  heroMesh.position.set(player.x, targetHeroY, 0);
+  heroMesh.rotation.y = Math.PI * 0.25;
+  boss.mesh.position.set(boss.x, boss.y, 0);
+
+  // Update Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.vy -= 14 * dt;
+    pt.mesh.position.x += pt.vx * dt;
+    pt.mesh.position.y += pt.vy * dt;
+    pt.mesh.position.z += pt.vz * dt;
+    pt.life -= dt;
+    const sc = Math.max(0.01, (pt.life / pt.maxLife) * (pt.baseScale || 0.45));
+    pt.mesh.scale.set(sc, sc, 1);
+    if (pt.mesh.material) pt.mesh.material.opacity = Math.max(0, pt.life / pt.maxLife);
+    if (pt.life <= 0) { worldGroup.remove(pt.mesh); particles.splice(i, 1); }
+  }
+
+  // Cinematic RPG Camera
+  const portraitZoom = (window.innerHeight > window.innerWidth) ? 1.48 : 1.0;
+  const portraitYOff = (window.innerHeight > window.innerWidth) ? 1.4 : 0;
+  camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 6);
+  camera.position.y += ((4.2 + portraitYOff) - camera.position.y) * Math.min(1, dt * 5);
+  camera.position.z += ((targetCamZ * portraitZoom) - camera.position.z) * Math.min(1, dt * 5);
+  let sx = 0, sy = 0;
+  if (STATE.shakeTime > 0) {
+    STATE.shakeTime = Math.max(0, STATE.shakeTime - dt);
+    sx = (Math.random() - 0.5) * STATE.shakeMag * 2;
+    sy = (Math.random() - 0.5) * STATE.shakeMag * 2;
+  }
+  camera.lookAt(camera.position.x + sx, 2.3 + sy, 0);
+  HeroTrail3D.update(dt, player, RPG.phase === 'HERO_ANIM');
+  updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
+  dirLight.position.set(camera.position.x + 12, 22, 16);
+  dirLight.target.position.set(camera.position.x, 0, 0);
+}
+
+// Bind RPG Command Buttons & Timing Bar Tap (pointerdown for zero-latency mobile response!)
+(function bindRpgControls() {
+  const el = getRpgEls();
+  if (el.btnAtk) el.btnAtk.addEventListener('click', () => onRpgCommand('attack'));
+  if (el.btnSkill) el.btnSkill.addEventListener('click', () => onRpgCommand('skill'));
+  if (el.btnGuard) el.btnGuard.addEventListener('click', () => onRpgCommand('guard'));
+  if (el.btnBurst) el.btnBurst.addEventListener('click', () => onRpgCommand('burst'));
+  if (el.timingTap) {
+    el.timingTap.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      triggerRpgTimingTap();
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (!RPG.active) return;
+    if (RPG.timing.active && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'KeyX')) {
+      e.preventDefault();
+      triggerRpgTimingTap();
+      return;
+    }
+    if (RPG.phase === 'PLAYER_MENU') {
+      if (e.key === '1') onRpgCommand('attack');
+      else if (e.key === '2') onRpgCommand('skill');
+      else if (e.key === '3') onRpgCommand('guard');
+      else if (e.key === '4') onRpgCommand('burst');
+    }
+  });
+})();

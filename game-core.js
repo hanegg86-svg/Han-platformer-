@@ -857,6 +857,20 @@ function update(dt) {
     return;
   }
 
+  // Turn-Based RPG Boss Battle Mode
+  if (STATE.mode === 'PLAY_BOSS' && boss) {
+    if (boss.state === 'DEFEATED') {
+      updateBossAI(dt);
+      updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
+      return;
+    }
+    if (!RPG.active) initRpgBossBattle();
+    updateRpgBossBattle(dt);
+    return;
+  } else if (typeof RPG !== 'undefined' && RPG.active) {
+    exitRpgBossBattle();
+  }
+
   // Player timers
   if (player.dashCooldown > 0) player.dashCooldown -= dt;
   if (player.starCooldown > 0) player.starCooldown -= dt;
