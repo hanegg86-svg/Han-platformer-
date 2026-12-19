@@ -82,6 +82,22 @@ function startNewGame(startAt = 'STAGE1') {
   else setupStage1(true, 1);
 }
 
+
+function returnToTitleMenu() {
+  if (typeof exitRpgBossBattle === 'function') exitRpgBossBattle();
+  if (typeof bossHud !== 'undefined' && bossHud) bossHud.classList.add('hidden');
+  if (typeof overlayGameOver !== 'undefined' && overlayGameOver) overlayGameOver.classList.add('hidden');
+  if (typeof overlayVictory !== 'undefined' && overlayVictory) overlayVictory.classList.add('hidden');
+  if (typeof overlayShop !== 'undefined' && overlayShop) overlayShop.classList.add('hidden');
+  if (typeof warpOverlay !== 'undefined' && warpOverlay) warpOverlay.classList.add('hidden');
+  if (typeof tipBanner !== 'undefined' && tipBanner) tipBanner.classList.add('hidden');
+  if (typeof stageIntroBanner !== 'undefined' && stageIntroBanner) stageIntroBanner.classList.add('hidden');
+  STATE.mode = 'TITLE';
+  if (typeof overlayTitle !== 'undefined' && overlayTitle) overlayTitle.classList.remove('hidden');
+  if (typeof updateHUD === 'function') updateHUD();
+  if (typeof renderDifficultySelector === 'function') renderDifficultySelector();
+}
+
 function triggerGameOver() {
   STATE.mode = 'GAMEOVER';
   STATE.lives = Math.max(0, (STATE.lives || 1) - 1);
@@ -93,6 +109,10 @@ function triggerGameOver() {
   const btnRetryS1 = document.getElementById('btn-retry-stage1');
 
   if (STATE.lives <= 0) {
+    // Out of all lives -> go straight back to the Start Title Menu!
+    returnToTitleMenu();
+    showTip('💥 ชีวิตหมดแล้ว! กลับสู่หน้าเมนูหลัก', 3.5);
+    return;
     if (btnRetryEl) btnRetryEl.classList.add('hidden');
     if (cpNote) {
       cpNote.className = 'text-rose-300 text-xs font-extrabold mb-4';
@@ -649,6 +669,32 @@ function animateHero3D(dt) {
   const dashing = (player.dashTimer || 0) > 0;
   const attacking = (player.atkAnimTimer || 0) > 0;
 
+  if (ud.is25DHybridHero && ud.heroShaderMat) {
+    if (attacking) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
+    const u = ud.heroShaderMat.uniforms;
+    u.uTime.value = t;
+    u.uFlipX.value = (player.facing < 0) ? -1.0 : 1.0;
+    u.uBurst.value = (player.burstTimer || 0) > 0 ? 1.0 : 0.0;
+
+    // Select expressive pose: jump (airborne/dash/attack) | run (moving on ground) | idle
+    const pose = (airborne || dashing || attacking) ? 'jump' : (running ? 'run' : 'idle');
+    if (typeof ud.setHeroPose === 'function') ud.setHeroPose(pose);
+
+    if (ud.bodyPivot) {
+      const fDir = player.facing || 1;
+      const bob = running ? Math.abs(Math.sin(t * 15.0)) * 0.14 : Math.sin(t * 4.2) * 0.05;
+      const lean = dashing ? -fDir * 0.16 : (running ? -fDir * 0.08 : Math.sin(t * 2.5) * 0.025);
+      ud.bodyPivot.position.y += (bob - ud.bodyPivot.position.y) * Math.min(1, dt * 16);
+      ud.bodyPivot.rotation.z += (lean - ud.bodyPivot.rotation.z) * Math.min(1, dt * 14);
+    }
+    if (ud.starCompanion) {
+      ud.starCompanion.position.y = 2.38 + Math.sin(t * 4.6) * 0.13;
+      ud.starCompanion.position.x = (player.facing < 0 ? -0.1 : 0.1) + Math.cos(t * 3.0) * 0.08;
+      ud.starCompanion.rotation.y += dt * 2.4;
+    }
+    return;
+  }
+
   if (attacking) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
   if (running) player.runCycle = (player.runCycle || 0) + dt * Math.min(20, 9 + spd * 1.15);
 
@@ -957,7 +1003,7 @@ function update(dt) {
 
   // Sync 3D Hero Mesh
   heroMesh.position.set(player.x, player.y, 0);
-  const targetRotY = player.facing === 1 ? 0.32 : -0.32;
+  const targetRotY = (heroMesh.userData && heroMesh.userData.is25DHybridHero) ? 0 : (player.facing === 1 ? 0.32 : -0.32);
   heroMesh.rotation.y += (targetRotY - heroMesh.rotation.y) * Math.min(1, dt * 16);
   heroMesh.scale.set(player.squashX, player.squashY, player.squashX);
   heroMesh.visible = !(player.invulnTimer > 0 && Math.floor(STATE.time * 16) % 2 === 0);
@@ -1877,6 +1923,10 @@ document.getElementById('btn-play-again').addEventListener('click', () => {
   STATE.mode = 'TITLE';
 });
 document.getElementById('btn-restart-top').addEventListener('click', () => startNewGame('STAGE1'));
+const btnMenuTop = document.getElementById('btn-menu-top');
+if (btnMenuTop) btnMenuTop.addEventListener('click', returnToTitleMenu);
+const btnGameOverMenu = document.getElementById('btn-gameover-menu');
+if (btnGameOverMenu) btnGameOverMenu.addEventListener('click', returnToTitleMenu);
 
 btnMute.addEventListener('click', () => {
   AudioFX.init();

@@ -2927,8 +2927,8 @@ function initRpgBossBattle() {
   player.trappedBubble = 0;
   player.frozenHits = 0;
   heroMesh.visible = true;
-  heroMesh.position.set(player.x, 0.72, 0);
-  heroMesh.rotation.set(0, Math.PI * 0.25, 0);
+  heroMesh.position.set(player.x, 0.0, 0.2);
+  heroMesh.rotation.set(0, 0, 0);
 
   if (boss) {
     boss.x = RPG.bossBaseX;
@@ -3428,7 +3428,7 @@ function updateRpgBossBattle(dt) {
 
   // Hero idle breathing / lunge motion
   let targetHeroX = RPG.heroBaseX;
-  let targetHeroY = 0.72 + Math.abs(Math.sin(STATE.time * 4.2)) * 0.12;
+  let targetHeroY = 0.0;
   let targetCamX = 0.0;
   let targetCamZ = 18.6;
 
@@ -3470,7 +3470,7 @@ function updateRpgBossBattle(dt) {
     if (p < 0.45) {
       const k = p / 0.45;
       targetHeroX = RPG.heroBaseX + (boss.x - 2.3 - RPG.heroBaseX) * k;
-      targetHeroY = 0.72 + Math.sin(k * Math.PI) * 1.6;
+      targetHeroY = Math.sin(k * Math.PI) * 1.85;
       targetCamX = 1.8 * k;
       targetCamZ = RPG.pendingAction === 'burst' ? (16.5 - 3.6 * k) : (16.5 - 1.8 * k);
     } else {
@@ -3481,7 +3481,7 @@ function updateRpgBossBattle(dt) {
       }
       const k = (p - 0.45) / 0.55;
       targetHeroX = (boss.x - 2.3) + (RPG.heroBaseX - (boss.x - 2.3)) * k;
-      targetHeroY = 0.72 + Math.sin(k * Math.PI) * 0.9;
+      targetHeroY = Math.sin(k * Math.PI) * 1.0;
     }
     if (p >= 1) {
       startBossTurnPhase();
@@ -3518,9 +3518,25 @@ function updateRpgBossBattle(dt) {
 
   // Apply Hero & Boss positions smoothly
   player.x += (targetHeroX - player.x) * Math.min(1, dt * 16);
-  player.y = Math.max(0, targetHeroY - 0.72);
-  heroMesh.position.set(player.x, targetHeroY, 0);
-  heroMesh.rotation.y = Math.PI * 0.25;
+  player.y = Math.max(0, targetHeroY);
+  heroMesh.position.set(player.x, targetHeroY, 0.2);
+  heroMesh.rotation.y = 0;
+  const hud = heroMesh.userData || {};
+  if (hud.is25DHybridHero && hud.heroShaderMat) {
+    hud.heroShaderMat.uniforms.uTime.value = STATE.time;
+    hud.heroShaderMat.uniforms.uFlipX.value = 1.0;
+    hud.heroShaderMat.uniforms.uBurst.value = (RPG.phase === 'HERO_ANIM' && RPG.pendingAction === 'burst') ? 1.0 : 0.0;
+    const hPose = RPG.phase === 'HERO_ANIM' ? 'jump' : (RPG.guarding ? 'run' : 'idle');
+    if (typeof hud.setHeroPose === 'function') hud.setHeroPose(hPose);
+    if (hud.bodyPivot) {
+      hud.bodyPivot.position.y = Math.sin(STATE.time * 4.2) * 0.06;
+      hud.bodyPivot.rotation.z = RPG.phase === 'HERO_ANIM' ? -0.14 : Math.sin(STATE.time * 2.4) * 0.03;
+    }
+    if (hud.starCompanion) {
+      hud.starCompanion.position.y = 2.38 + Math.sin(STATE.time * 4.6) * 0.14;
+      hud.starCompanion.rotation.y += dt * 2.5;
+    }
+  }
   boss.mesh.position.set(boss.x, boss.y, 0.45);
 
   // Update Particles

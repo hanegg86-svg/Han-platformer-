@@ -424,6 +424,32 @@ const assetLoader = new THREE.TextureLoader();
 const worldBgTextures = {};
 const bossSpriteTextures = {};
 
+const heroSpriteTextures = {
+  fire: { idle: null, run: null, jump: null },
+  leafy: { idle: null },
+  needle: { idle: null },
+  bomby: { idle: null }
+};
+const HERO_SPRITE_FILES = {
+  fire:   { idle: './assets/hero_fire_idle.png', run: './assets/hero_fire_run.png', jump: './assets/hero_fire_jump.png' },
+  leafy:  { idle: './assets/hero_leafy.png' },
+  needle: { idle: './assets/hero_needle.png' },
+  bomby:  { idle: './assets/hero_bomby.png' }
+};
+Object.entries(HERO_SPRITE_FILES).forEach(([cid, poses]) => {
+  Object.entries(poses).forEach(([pName, url]) => {
+    assetLoader.load(url, (tex) => {
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = maxAniso;
+      heroSpriteTextures[cid][pName] = tex;
+      if (pName === 'idle' && typeof heroMesh !== 'undefined' && heroMesh && heroMesh.userData && heroMesh.userData.is25DHybridHero && heroMesh.userData.charId === cid) {
+        heroMesh.userData.heroShaderMat.uniforms.uMap.value = tex;
+      }
+    }, undefined, () => {});
+  });
+});
+
+
 const WORLD_BG_FILES = {
   MUSHROOM: './assets/bg_mushroom.jpg',
   WATER:    './assets/bg_water.jpg',
@@ -1939,10 +1965,110 @@ function enhanceHeroVividness(group, auraColor) {
 }
 
 function createHero3D(charId) {
-  if (charId === 'bomby') return enhanceHeroVividness(createBombyHero3D(), 0xfacc15);
-  if (charId === 'leafy') return enhanceHeroVividness(createLeafyHero3D(), 0x22c55e);
-  if (charId === 'needle') return enhanceHeroVividness(createNeedleHero3D(), 0xf43f5e);
-  return enhanceHeroVividness(createFlameHero3D(), 0xff6b00);
+  const cid = (charId === 'bomby' || charId === 'leafy' || charId === 'needle') ? charId : 'fire';
+  const auraMap = { fire: 0xff8a00, leafy: 0x22c55e, needle: 0x38bdf8, bomby: 0xfacc15 };
+  const auraCol = auraMap[cid] || 0xff8a00;
+  const g = new THREE.Group();
+
+  const set = heroSpriteTextures[cid] || {};
+  const initTex = set.idle || vfxTextures.glow;
+  const heroShaderMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: initTex },
+      uTime: { value: 0.0 },
+      uFlipX: { value: 1.0 },
+      uBurst: { value: 0.0 },
+      uGlowCol: { value: new THREE.Color(auraCol) }
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        // Soft animated flame/tuft flicker along top of head
+        float topMask = smoothstep(0.62, 1.0, uv.y);
+        pos.x += sin(uTime * 7.5 + uv.y * 5.0) * 0.045 * topMask;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uFlipX;
+      uniform float uBurst;
+      uniform vec3 uGlowCol;
+      varying vec2 vUv;
+      void main() {
+        vec2 uv = vUv;
+        if (uFlipX < 0.0) uv.x = 1.0 - uv.x;
+        vec4 tex = texture2D(uMap, uv);
+        if (tex.a < 0.06) discard;
+        vec3 col = tex.rgb;
+        if (uBurst > 0.01) {
+          col = mix(col, col * 1.18 + uGlowCol * 0.25, uBurst * 0.7);
+        }
+        gl_FragColor = vec4(col, tex.a);
+      }
+    `,
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+
+  const bodyPivot = new THREE.Group();
+  const heroSize = 2.35;
+  const spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(heroSize, heroSize), heroShaderMat);
+  spriteMesh.position.set(0, heroSize * 0.48, 0.35);
+  spriteMesh.renderOrder = 8;
+  bodyPivot.add(spriteMesh);
+  g.add(bodyPivot);
+
+  // Iconic Trailer Floating 3D Golden Star Companion above head!
+  const starCompanion = new THREE.Group();
+  const star3D = createStarMesh(0.28, 0xfde047, false);
+  const starHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: vfxTextures.glow,
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  }));
+  starHalo.scale.set(1.15, 1.15, 1);
+  starCompanion.add(star3D, starHalo);
+  starCompanion.position.set(0.05, 2.38, 0.38);
+  g.add(starCompanion);
+
+  // Soft Ground Contact Shadow + Subtle Aura Ring
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.68, 20),
+    new THREE.MeshBasicMaterial({ color: 0x050714, transparent: true, opacity: 0.38, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.03;
+  g.add(shadow);
+
+  g.userData = {
+    is25DHybridHero: true,
+    charId: cid,
+    activePose: 'idle',
+    bodyPivot,
+    spriteMesh,
+    heroShaderMat,
+    starCompanion,
+    setHeroPose(poseName) {
+      const pSet = heroSpriteTextures[cid] || {};
+      const desired = (poseName === 'jump' && pSet.jump) ? 'jump'
+                    : (poseName === 'run' && pSet.run) ? 'run'
+                    : 'idle';
+      const tex = pSet[desired] || pSet.idle || initTex;
+      if (heroShaderMat.uniforms.uMap.value !== tex) {
+        heroShaderMat.uniforms.uMap.value = tex;
+      }
+      this.activePose = desired;
+    }
+  };
+  return g;
 }
 
 function createBombProjectileMesh(scale = 1) {
