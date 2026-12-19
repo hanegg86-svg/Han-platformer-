@@ -231,9 +231,9 @@ function renderShop() {
       if (isMax) {
         btnHtml = '<button type="button" disabled class="w-full py-2 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-extrabold">★ อัปเกรดสูงสุดแล้ว (MAX)</button>';
       } else if (canAfford) {
-        btnHtml = '<button type="button" data-shop-action="upgrade" data-upg="' + u.id + '" class="game-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer shadow">⚡ อัปเกรด Lv.' + (lv + 1) + ' (' + nextCost + ' ★)</button>';
+        btnHtml = '<button type="button" data-shop-action="upgrade" data-upg="' + u.id + '" class="game-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer shadow">⚡ อัปเกรด Lv.' + (lv + 1) + ' (' + nextCost.toLocaleString() + ' ★)</button>';
       } else {
-        btnHtml = '<button type="button" data-shop-action="upgrade" data-upg="' + u.id + '" class="w-full py-2 rounded-xl bg-slate-800/80 border border-white/10 text-slate-400 text-xs font-bold cursor-not-allowed">🔒 ต้องใช้ ' + nextCost + ' ★</button>';
+        btnHtml = '<button type="button" data-shop-action="upgrade" data-upg="' + u.id + '" class="w-full py-2 rounded-xl bg-slate-800/80 border border-white/10 text-slate-400 text-xs font-bold cursor-not-allowed">🔒 ต้องใช้ ' + nextCost.toLocaleString() + ' ★</button>';
       }
 
       card.innerHTML =
@@ -299,11 +299,11 @@ function renderShop() {
     } else if (isOwned) {
       btnHtml = '<button type="button" data-shop-action="equip" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-300/60 text-sky-100 text-xs font-extrabold cursor-pointer">เลือกใช้ตัวละครนี้</button>';
     } else if (!shopData.shopUnlocked) {
-      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-rose-950/70 border border-rose-400/40 text-rose-200 text-[11px] font-bold cursor-not-allowed">🔒 จบเกมครั้งแรกเพื่อปลดล็อก (' + ch.price + ' ★)</button>';
+      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-rose-950/70 border border-rose-400/40 text-rose-200 text-[11px] font-bold cursor-not-allowed">🔒 จบเกมครั้งแรกเพื่อปลดล็อก (' + ch.price.toLocaleString() + ' ★)</button>';
     } else if (canAfford) {
-      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer shadow">ซื้อ ' + ch.price + ' ★</button>';
+      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold cursor-pointer shadow">ซื้อ ' + ch.price.toLocaleString() + ' ★</button>';
     } else {
-      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-slate-800/80 border border-white/10 text-slate-400 text-xs font-bold cursor-not-allowed">🔒 ต้องใช้ ' + ch.price + ' ★</button>';
+      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-slate-800/80 border border-white/10 text-slate-400 text-xs font-bold cursor-not-allowed">🔒 ต้องใช้ ' + ch.price.toLocaleString() + ' ★</button>';
     }
 
     card.innerHTML =
@@ -1706,7 +1706,7 @@ const CHARACTERS = {
   leafy: {
     id: 'leafy',
     name: 'Leafy',
-    price: 500,
+    price: 2500,
     emoji: '🍃',
     attackLabel: '🍃 ใบไม้',
     attackTitle: 'ปล่อยใบไม้คู่ (รัวไวมาก)',
@@ -1726,7 +1726,7 @@ const CHARACTERS = {
   needle: {
     id: 'needle',
     name: 'Needle',
-    price: 900,
+    price: 5500,
     emoji: '📍',
     attackLabel: '📍 พุ่งเข็ม',
     attackTitle: 'พุ่งเข็มเงิน (แรง + ทะลุศัตรู)',
@@ -1746,7 +1746,7 @@ const CHARACTERS = {
   bomby: {
     id: 'bomby',
     name: 'Bomby',
-    price: 1400,
+    price: 9500,
     emoji: '💣',
     attackLabel: '💣 ระเบิด',
     attackTitle: 'ปาลูกระเบิด (ระเบิดวงกว้างแรงสุด)',
@@ -1774,11 +1774,11 @@ const DIFFICULTIES = {
 };
 
 const SKILL_UPGRADES = [
-  { id: 'atk',    icon: '⚔️', name: 'พลังโจมตี',          maxLv: 5, costs: [300, 700, 1300, 2200, 3500], desc: 'เพิ่มดาเมจโจมตีปกติ +1 ต่อเลเวล' },
-  { id: 'skill',  icon: '🔥', name: 'ความแรงสกิล & ไม้ตาย', maxLv: 5, costs: [400, 850, 1500, 2500, 4000], desc: 'เพิ่มดาเมจสกิลและท่าไม้ตาย +2 ต่อเลเวล' },
-  { id: 'hp',     icon: '❤️', name: 'หัวใจสูงสุด',         maxLv: 4, costs: [500, 1100, 2000, 3200],      desc: 'เพิ่มพลังชีวิตสูงสุด +1 หัวใจต่อเลเวล' },
-  { id: 'summon', icon: '🐉', name: 'พลังมนต์อสูร',        maxLv: 5, costs: [450, 950, 1700, 2800, 4200], desc: 'มนต์อสูรแรงขึ้น +3 และชาร์จเกจไวขึ้น +15%/เลเวล' },
-  { id: 'guard',  icon: '🛡️', name: 'ประสาทสัมผัสกัน',     maxLv: 4, costs: [350, 800, 1400, 2400],       desc: 'ขยายโซน Perfect Guard +12% และสวนกลับแรงขึ้น +1/เลเวล' }
+  { id: 'atk',    icon: '⚔️', name: 'พลังโจมตี',          maxLv: 5, costs: [1500, 4000, 8500, 16000, 28000],  desc: 'เพิ่มดาเมจโจมตีปกติ +1 ต่อเลเวล' },
+  { id: 'skill',  icon: '🔥', name: 'ความแรงสกิล & ไม้ตาย', maxLv: 5, costs: [2000, 5000, 10500, 19000, 32000], desc: 'เพิ่มดาเมจสกิลและท่าไม้ตาย +2 ต่อเลเวล' },
+  { id: 'hp',     icon: '❤️', name: 'หัวใจสูงสุด',         maxLv: 4, costs: [2500, 6500, 14000, 26000],        desc: 'เพิ่มพลังชีวิตสูงสุด +1 หัวใจต่อเลเวล' },
+  { id: 'summon', icon: '🐉', name: 'พลังมนต์อสูร',        maxLv: 5, costs: [2200, 5500, 11500, 21000, 35000], desc: 'มนต์อสูรแรงขึ้น +3 และชาร์จเกจไวขึ้น +15%/เลเวล' },
+  { id: 'guard',  icon: '🛡️', name: 'ประสาทสัมผัสกัน',     maxLv: 4, costs: [1800, 4800, 10000, 20000],        desc: 'ขยายโซน Perfect Guard +12% และสวนกลับแรงขึ้น +1/เลเวล' }
 ];
 const SHOP_STORAGE_KEY = 'fire_star_shop_v1';
 let shopData = {
@@ -1907,9 +1907,10 @@ function getCurrentDiff() {
 
 function addScoreAndCoins(pts) {
   const mult = getCurrentDiff().coinMult || 1.0;
-  const amount = Math.round(pts * mult);
-  STATE.score += amount;
-  shopData.coins += amount;
+  const scoreAmt = Math.round(pts * mult);
+  const coinAmt = Math.max(1, Math.round(pts * 0.20 * mult));
+  STATE.score += scoreAmt;
+  shopData.coins += coinAmt;
   saveShopData();
 }
 

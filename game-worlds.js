@@ -3211,8 +3211,8 @@ function grantBossDefeatSummon(bossTheme) {
     return '✨ อัปเกรดมนต์อสูร! ' + sName + ' เลื่อนขั้นเป็น Lv.' + rew.newLv + '!';
   }
   if (rew.alreadyMax) {
-    addScoreAndCoins(250);
-    return '⭐ ' + sName + ' เต็ม Lv.5 MAX แล้ว! (+250 ★ โบนัส)';
+    addScoreAndCoins(150);
+    return '⭐ ' + sName + ' เต็ม Lv.5 MAX แล้ว! (+โบนัสดาว)';
   }
   return '';
 }
@@ -3316,7 +3316,7 @@ function applyRpgSummonImpact() {
 
   boss.hp = Math.max(0, boss.hp - dmg);
   boss.hurtTimer = 0.55;
-  addScoreAndCoins(dmg * 60);
+  addScoreAndCoins(dmg * 5);
   AudioFX.explode ? AudioFX.explode() : AudioFX.bossSlam();
   addShake(0.65, 0.55);
   if (typeof vibrateGamepad === 'function') vibrateGamepad(300, 1.0, 1.0);
@@ -3353,7 +3353,7 @@ function applyRpgSummonImpact() {
       boss.state = 'DEFEATED';
       boss.mesh.visible = false;
       STATE.bossClearTimer = 1.65;
-      addScoreAndCoins(500);
+      addScoreAndCoins(250);
       player.hp = Math.min(player.maxHp, player.hp + 1);
       AudioFX.portal();
       addShake(0.4, 0.4);
@@ -3436,7 +3436,7 @@ function applyHeroAttackImpact() {
   // Apply damage directly to boss
   boss.hp = Math.max(0, boss.hp - dmg);
   boss.hurtTimer = 0.28;
-  addScoreAndCoins(dmg * 55);
+  addScoreAndCoins(dmg * 4);
   AudioFX.hit();
   addShake(RPG.pendingAction === 'burst' ? 0.42 : 0.22, RPG.pendingAction === 'burst' ? 0.42 : 0.26);
   spawnParticles3D(boss.x, 2.2, RPG.pendingAction === 'burst' ? 42 : 24, [col, 0xfde047, 0xffffff], 3, 11, 0.65);
@@ -3477,7 +3477,7 @@ function applyHeroAttackImpact() {
       boss.state = 'DEFEATED';
       boss.mesh.visible = false;
       STATE.bossClearTimer = 1.65;
-      addScoreAndCoins(500);
+      addScoreAndCoins(250);
       player.hp = Math.min(player.maxHp, player.hp + 1);
       AudioFX.portal();
       addShake(0.4, 0.4);
