@@ -1823,7 +1823,7 @@ function update(dt) {
   camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 4.0);
 
   let sx = 0, sy = 0;
-  if (STATE.shakeTime > 0) { sx = (Math.random() - 0.5) * STATE.shakeMag * 2; sy = (Math.random() - 0.5) * STATE.shakeMag * 2; }
+  if (STATE.shakeTime > 0) { const _sf = Math.min(1, STATE.shakeTime / 0.16); sx = (Math.random() - 0.5) * STATE.shakeMag * 1.4 * _sf; sy = (Math.random() - 0.5) * STATE.shakeMag * 1.1 * _sf; } else { STATE.shakeMag = 0; }
   camera.lookAt(camera.position.x + sx, camera.position.y - 1.3 - portraitYOffset * 0.25 + sy, 0);
 
   HeroTrail3D.update(dt, player, heroMesh.visible && isPlayableMode());
