@@ -1841,20 +1841,14 @@ function setupBossStage(theme = 'MUSHROOM') {
   player.facing = 1; player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
   heroMesh.visible = true;
 
-  addPlatform3D(-13, 0, 26, 3.5, cfg.ground);
-  const pH1 = (theme === 'FIRE') ? 4.1 : 3.3;
-  const pH2 = (theme === 'FIRE') ? 6.1 : 5.5;
-  addPlatform3D(-9.5, pH1, 4.6, 0.7, cfg.plat);
-  addPlatform3D(-2.3, pH2, 4.6, 0.7, cfg.plat);
-  addPlatform3D(4.9, pH1, 4.6, 0.7, cfg.plat);
+  // Wide, clean, unobstructed 2.5D RPG Battle Stage (no floating platforms clipping the boss!)
+  addPlatform3D(-15, 0, 30, 3.6, cfg.ground);
 
   if (theme === 'MUSHROOM') {
-    addSpring3D(-11.2); addSpring3D(11.2);
-    worldGroup.add(createGiantMushroomBg(-10, -1, -8, 1.3, 0xef4444));
-    worldGroup.add(createGiantMushroomBg(9, -1, -9, 1.4, 0xa855f7));
+    worldGroup.add(createGiantMushroomBg(-11.5, -1, -9, 1.35, 0xef4444));
+    worldGroup.add(createGiantMushroomBg(11.0, -1, -10, 1.45, 0xa855f7));
   } else if (theme === 'WATER') {
-    addGeyser3D(-12.2, 0, 1.7, 6.2, 'up', 19.5);
-    addGeyser3D(10.5, 0, 1.7, 6.2, 'up', 19.5);
+    // Decorative distant coral/water stage without blocking geysers
   } else if (theme === 'ICE') {
     for (let g = -12; g <= 12; g += 6) {
       const ic = new THREE.Mesh(
@@ -1876,7 +1870,6 @@ function setupBossStage(theme = 'MUSHROOM') {
     pr.rotation.set(1.2, 0.35, 0); planet.add(pr); worldGroup.add(planet);
   }
 
-  addCoins3D([[-7.3, 4.4], [0, 6.6], [7.3, 4.4]], true);
 
   const bMesh = createBoss3D(theme);
   bMesh.position.set(6.5, 0, 0);
@@ -2344,7 +2337,7 @@ function updateBossPhase2(dt) {
     if (bb.life <= 0) { worldGroup.remove(bb.mesh); bossBubbles.splice(i, 1); }
   }
 
-  boss.mesh.position.set(boss.x, boss.y, 0);
+  boss.mesh.position.set(boss.x, boss.y, 0.45);
 }
 
 function updateBossAI(dt) {
@@ -2412,7 +2405,7 @@ function updateBossAI(dt) {
     if (bud.backGlow) {
       const gs = (desiredPose === 'rage' ? 1.15 : (boss.phaseNum === 2 ? 1.08 : 0.96)) + Math.sin(STATE.time * 4.5) * 0.06;
       bud.backGlow.material.opacity = desiredPose === 'rage' ? 0.44 : (boss.phaseNum === 2 ? 0.38 : 0.26);
-      bud.backGlow.scale.setScalar(6.2 * gs);
+      bud.backGlow.scale.setScalar(9.2 * gs);
     }
   } else if (bud.body && bud.body.material && bud.body.material.emissive) {
     bud.body.material.emissive.setHex(boss.hurtTimer > 0 ? 0xffffff : bud.baseEmissive);
@@ -2448,7 +2441,7 @@ function updateBossAI(dt) {
       boss.hopCount = 0;
       boss.phase = 0;
     }
-    boss.mesh.position.set(boss.x, boss.y, 0);
+    boss.mesh.position.set(boss.x, boss.y, 0.45);
     return;
   }
 
@@ -2726,7 +2719,7 @@ function updateBossAI(dt) {
     }
   }
 
-  boss.mesh.position.set(boss.x, boss.y, 0);
+  boss.mesh.position.set(boss.x, boss.y, 0.45);
 }
 
 // ============================================================
@@ -2761,10 +2754,12 @@ const RPG = {
   bossShield: false,
   bossCharging: false,
   bossIntentText: '',
-  heroBaseX: -5.2,
-  bossBaseX: 5.4,
-  camFocusX: 0.1,
-  camFocusZ: 16.5,
+  heroBaseX: -5.8,
+  bossBaseX: 5.0,
+  camFocusX: 0.0,
+  camFocusZ: 18.6,
+  selectedIdx: 0,
+  gpPrev: { left: false, right: false, a: false, b: false, x: false, y: false, l: false, r: false },
   // Active Timing Bar state
   timing: {
     active: false,
@@ -2777,6 +2772,8 @@ const RPG = {
     perfStart: 0.43,
     perfEnd: 0.57,
     resolved: false,
+    bounces: 0,
+    maxBounces: 99,
     result: 'miss' // perfect | good | miss
   },
   // Animation state
@@ -2859,12 +2856,17 @@ function updateRpgButtonsAndBadges() {
   if (el.btnBurst) {
     const canHeal = !isBurstReady && star >= 40 && player.hp < player.maxHp;
     el.btnBurst.disabled = !canAct || (!isBurstReady && !canHeal);
-    el.btnBurst.className = 'game-btn rpg-cmd-btn py-2.5 px-2.5 rounded-2xl border-2 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer ' + (
+    el.btnBurst.className = 'game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl border-2 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all ' + (
       isBurstReady
         ? 'bg-gradient-to-b from-yellow-300 via-fuchsia-400 to-purple-600 border-yellow-200 text-slate-950 animate-pulse'
         : 'bg-gradient-to-b from-fuchsia-500 to-purple-700 border-fuchsia-300/70 text-white'
     );
   }
+  const cmdBtns = [el.btnAtk, el.btnSkill, el.btnGuard, el.btnBurst];
+  cmdBtns.forEach((b, idx) => {
+    if (!b) return;
+    b.classList.toggle('rpg-cmd-selected', canAct && idx === RPG.selectedIdx);
+  });
 
   if (el.intentEl) {
     if (RPG.bossCharging) {
@@ -2936,7 +2938,7 @@ function initRpgBossBattle() {
     boss.facing = -1;
     boss.vulnerable = true;
     boss.state = 'INTRO';
-    boss.mesh.position.set(boss.x, 0, 0);
+    boss.mesh.position.set(boss.x, 0, 0.45);
     boss.mesh.visible = true;
     if (bossShieldMesh) bossShieldMesh.visible = false;
     if (bossLavaMesh) bossLavaMesh.visible = false;
@@ -2969,6 +2971,8 @@ function startRpgTimingBar(mode, opts) {
   t.pos = 0.02;
   t.dir = 1;
   t.resolved = false;
+  t.bounces = 0;
+  t.maxBounces = (mode === 'defense') ? 2 : 99;
   t.result = 'miss';
   t.speed = (opts && opts.speed) || 1.45;
   t.goodStart = (opts && opts.goodStart != null) ? opts.goodStart : 0.28;
@@ -2991,7 +2995,7 @@ function startRpgTimingBar(mode, opts) {
       : '⚡ กดตรงโซนสีทองเพื่อติด CRITICAL!';
   }
   if (el.timingTap) {
-    el.timingTap.textContent = mode === 'defense' ? '🛡️ กดป้องกันเดี๋ยวนี้! (TAP / SPACE)' : '⚔️ ฟาดจังหวะทอง! (TAP / SPACE)';
+    el.timingTap.textContent = mode === 'defense' ? '🛡️ กดป้องกันเดี๋ยวนี้! (A/B/X/Y • TAP)' : '⚔️ ฟาดจังหวะทอง! (A/B/X/Y • TAP)';
     el.timingTap.className = 'game-btn w-full py-2.5 rounded-xl font-black text-sm sm:text-base shadow-lg cursor-pointer ' + (
       mode === 'defense'
         ? 'bg-gradient-to-r from-emerald-300 via-cyan-300 to-sky-400 text-slate-950'
@@ -3014,9 +3018,11 @@ function triggerRpgTimingTap() {
   if (t.pos >= t.perfStart && t.pos <= t.perfEnd) {
     t.result = 'perfect';
     AudioFX.star();
+    if (typeof vibrateGamepad === 'function') vibrateGamepad(140, 0.7, 0.9);
   } else if (t.pos >= t.goodStart && t.pos <= t.goodEnd) {
     t.result = 'good';
     AudioFX.hit();
+    if (typeof vibrateGamepad === 'function') vibrateGamepad(70, 0.3, 0.45);
   } else {
     t.result = 'miss';
     AudioFX.hurt();
@@ -3414,8 +3420,8 @@ function updateRpgBossBattle(dt) {
   // Hero idle breathing / lunge motion
   let targetHeroX = RPG.heroBaseX;
   let targetHeroY = 0.72 + Math.abs(Math.sin(STATE.time * 4.2)) * 0.12;
-  let targetCamX = 0.1;
-  let targetCamZ = 16.5;
+  let targetCamX = 0.0;
+  let targetCamZ = 18.6;
 
   // Phase machine
   if (RPG.phase === 'INTRO') {
@@ -3429,9 +3435,16 @@ function updateRpgBossBattle(dt) {
     const t = RPG.timing;
     if (t.active && !t.resolved) {
       t.pos += t.dir * t.speed * dt;
-      if (t.pos >= 1.0) {
-        // Auto-miss if player didn't tap before reaching end
-        t.pos = 1.0;
+      if (t.pos >= 0.98) {
+        t.pos = 0.98;
+        t.dir = -1;
+        t.bounces++;
+      } else if (t.pos <= 0.02) {
+        t.pos = 0.02;
+        t.dir = 1;
+        t.bounces++;
+      }
+      if (t.bounces >= t.maxBounces) {
         t.resolved = true;
         t.result = 'miss';
         stopRpgTimingBar();
@@ -3499,7 +3512,7 @@ function updateRpgBossBattle(dt) {
   player.y = Math.max(0, targetHeroY - 0.72);
   heroMesh.position.set(player.x, targetHeroY, 0);
   heroMesh.rotation.y = Math.PI * 0.25;
-  boss.mesh.position.set(boss.x, boss.y, 0);
+  boss.mesh.position.set(boss.x, boss.y, 0.45);
 
   // Update Particles
   for (let i = particles.length - 1; i >= 0; i--) {
@@ -3519,7 +3532,7 @@ function updateRpgBossBattle(dt) {
   const portraitZoom = (window.innerHeight > window.innerWidth) ? 1.48 : 1.0;
   const portraitYOff = (window.innerHeight > window.innerWidth) ? 1.4 : 0;
   camera.position.x += (targetCamX - camera.position.x) * Math.min(1, dt * 6);
-  camera.position.y += ((4.2 + portraitYOff) - camera.position.y) * Math.min(1, dt * 5);
+  camera.position.y += ((4.8 + portraitYOff) - camera.position.y) * Math.min(1, dt * 5);
   camera.position.z += ((targetCamZ * portraitZoom) - camera.position.z) * Math.min(1, dt * 5);
   let sx = 0, sy = 0;
   if (STATE.shakeTime > 0) {
@@ -3527,7 +3540,7 @@ function updateRpgBossBattle(dt) {
     sx = (Math.random() - 0.5) * STATE.shakeMag * 2;
     sy = (Math.random() - 0.5) * STATE.shakeMag * 2;
   }
-  camera.lookAt(camera.position.x + sx, 2.3 + sy, 0);
+  camera.lookAt(camera.position.x + sx, 3.1 + sy, 0);
   HeroTrail3D.update(dt, player, RPG.phase === 'HERO_ANIM');
   updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
   dirLight.position.set(camera.position.x + 12, 22, 16);
@@ -3562,3 +3575,59 @@ function updateRpgBossBattle(dt) {
     }
   });
 })();
+
+
+function handleRpgGamepad(btn, wantLeft, wantRight) {
+  if (!RPG.active) return false;
+  const p = RPG.gpPrev;
+  const bNow = btn(0); // B (bottom) -> Guard
+  const aNow = btn(1); // A (right)  -> Confirm selected
+  const yNow = btn(2); // Y (left)   -> Attack
+  const xNow = btn(3); // X (top)    -> Skill
+  const lNow = btn(4) || btn(6); // L/ZL -> Burst / Heal
+  const rNow = btn(5) || btn(7); // R/ZR -> Confirm / Tap
+
+  const aEdge = aNow && !p.a;
+  const bEdge = bNow && !p.b;
+  const xEdge = xNow && !p.x;
+  const yEdge = yNow && !p.y;
+  const lEdge = lNow && !p.l;
+  const rEdge = rNow && !p.r;
+  const leftEdge = wantLeft && !p.left;
+  const rightEdge = wantRight && !p.right;
+
+  if (RPG.timing.active) {
+    if (aEdge || bEdge || xEdge || yEdge || lEdge || rEdge) {
+      triggerRpgTimingTap();
+    }
+  } else if (RPG.phase === 'PLAYER_MENU') {
+    const cmds = ['attack', 'skill', 'guard', 'burst'];
+    if (leftEdge) {
+      RPG.selectedIdx = (RPG.selectedIdx + 3) % 4;
+      AudioFX.coin();
+      updateRpgButtonsAndBadges();
+    } else if (rightEdge) {
+      RPG.selectedIdx = (RPG.selectedIdx + 1) % 4;
+      AudioFX.coin();
+      updateRpgButtonsAndBadges();
+    } else if (yEdge) {
+      RPG.selectedIdx = 0;
+      onRpgCommand('attack');
+    } else if (xEdge) {
+      RPG.selectedIdx = 1;
+      onRpgCommand('skill');
+    } else if (bEdge) {
+      RPG.selectedIdx = 2;
+      onRpgCommand('guard');
+    } else if (lEdge) {
+      RPG.selectedIdx = 3;
+      onRpgCommand('burst');
+    } else if (aEdge || rEdge) {
+      onRpgCommand(cmds[RPG.selectedIdx] || 'attack');
+    }
+  }
+
+  p.left = wantLeft; p.right = wantRight;
+  p.a = aNow; p.b = bNow; p.x = xNow; p.y = yNow; p.l = lNow; p.r = rNow;
+  return true;
+}

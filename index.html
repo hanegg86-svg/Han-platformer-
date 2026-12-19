@@ -182,6 +182,27 @@
       pointer-events: none;
     }
 
+  
+    .rpg-cmd-selected {
+      box-shadow: 0 0 0 3px #fde047, 0 0 22px rgba(253, 224, 71, 0.85) !important;
+      transform: translateY(-3px) scale(1.03);
+    }
+    .joy-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.35rem;
+      height: 1.25rem;
+      padding: 0 0.3rem;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #fde047;
+      border: 1px solid rgba(253, 224, 71, 0.7);
+      font-size: 10px;
+      font-weight: 900;
+      line-height: 1;
+    }
+
   </style>
 </head>
 <body class="flex flex-col h-screen w-screen bg-[#0b0d21] text-white overflow-hidden">
@@ -277,7 +298,7 @@
 
     <!-- Turn-Based RPG Boss Status & Intent Banner -->
     <div id="rpg-status-bar" class="hidden absolute top-[4.65rem] left-1/2 -translate-x-1/2 z-15 w-[min(92%,460px)] flex flex-col items-center gap-1 pointer-events-none">
-      <div id="rpg-turn-pill" class="px-3.5 py-1 rounded-full bg-slate-950/88 border border-amber-300/60 text-amber-200 text-xs sm:text-sm font-extrabold shadow-lg backdrop-blur-sm text-center">
+      <div id="rpg-turn-pill" class="px-4 py-1 rounded-full bg-slate-950/92 border-2 border-amber-300/75 text-amber-200 text-xs sm:text-sm font-extrabold shadow-xl backdrop-blur-md text-center">
         ⚔️ เทิร์นของคุณ — เลือกคำสั่ง!
       </div>
       <div id="rpg-boss-intent" class="hidden px-3 py-0.5 rounded-full bg-rose-950/90 border border-rose-400/75 text-rose-200 text-[11px] sm:text-xs font-extrabold shadow animate-pulse text-center">
@@ -293,7 +314,7 @@
     <div id="rpg-timing-wrap" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(92%,420px)] bg-slate-950/92 border-2 border-amber-400/80 rounded-2xl p-3 shadow-2xl backdrop-blur-md">
       <div class="flex items-center justify-between text-xs font-extrabold mb-2">
         <span id="rpg-timing-label" class="text-amber-300">⚡ กดตรงโซนทองเพื่อติด CRIT!</span>
-        <span id="rpg-timing-hint" class="text-slate-300 text-[11px]">แตะปุ่ม / Space</span>
+        <span id="rpg-timing-hint" class="text-amber-200/90 text-[11px]">🎮 A/B/X/Y • แตะ • Space</span>
       </div>
       <div id="rpg-timing-track" class="relative w-full h-7 rounded-full bg-slate-800 border border-white/20 overflow-hidden shadow-inner mb-2.5">
         <div id="rpg-timing-good" class="absolute top-0 bottom-0 bg-sky-400/45 border-x border-sky-300/60" style="left:28%;width:44%;"></div>
@@ -488,25 +509,40 @@
     </div>
   </footer>
 
-  <!-- Turn-Based RPG Boss Command Bar (Mobile & Desktop Friendly) -->
-  <footer id="rpg-controls" class="hidden safe-controls flex flex-col gap-1.5 pt-2 bg-slate-950/95 border-t-2 border-purple-400/45 shrink-0 z-20">
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-2xl mx-auto">
-      <button id="rpg-btn-attack" type="button" class="game-btn rpg-cmd-btn py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-orange-400 to-rose-500 border-2 border-orange-200/75 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer">
-        <span class="text-sm sm:text-base leading-tight">⚔️ โจมตี</span>
-        <span class="text-[10px] font-bold opacity-85">ฟรี • +18★ เกจ</span>
+  <!-- Turn-Based RPG Boss Command Bar (Touch + Keyboard + Nintendo Pro Controller) -->
+  <footer id="rpg-controls" class="hidden safe-controls flex flex-col gap-1.5 pt-2 bg-slate-950/95 border-t-2 border-amber-400/50 shrink-0 z-20">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-3xl mx-auto">
+      <button id="rpg-btn-attack" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-orange-400 to-rose-500 border-2 border-orange-200/80 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
+        <div class="flex items-center gap-1.5">
+          <span class="joy-pill">Y</span>
+          <span class="text-sm sm:text-base leading-tight">⚔️ โจมตี</span>
+        </div>
+        <span class="text-[10px] font-bold opacity-85 mt-0.5">ฟรี • +18★ เกจ</span>
       </button>
-      <button id="rpg-btn-skill" type="button" class="game-btn rpg-cmd-btn py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-sky-300 to-indigo-500 border-2 border-sky-200/75 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer">
-        <span id="rpg-skill-name" class="text-sm sm:text-base leading-tight">🔥 Flame Slash</span>
-        <span id="rpg-skill-cost" class="text-[10px] font-bold opacity-85">ใช้ 30★ • เผาไหม้</span>
+      <button id="rpg-btn-skill" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-sky-300 to-indigo-500 border-2 border-sky-200/80 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
+        <div class="flex items-center gap-1.5">
+          <span class="joy-pill">X</span>
+          <span id="rpg-skill-name" class="text-sm sm:text-base leading-tight">🔥 Flame Slash</span>
+        </div>
+        <span id="rpg-skill-cost" class="text-[10px] font-bold opacity-85 mt-0.5">ใช้ 30★ • เผาไหม้</span>
       </button>
-      <button id="rpg-btn-guard" type="button" class="game-btn rpg-cmd-btn py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-emerald-300 to-teal-500 border-2 border-emerald-100/75 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer">
-        <span class="text-sm sm:text-base leading-tight">🛡️ ป้องกัน</span>
-        <span class="text-[10px] font-bold opacity-85">ลดดาเมจ • +25★</span>
+      <button id="rpg-btn-guard" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-emerald-300 to-teal-500 border-2 border-emerald-100/80 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
+        <div class="flex items-center gap-1.5">
+          <span class="joy-pill">B</span>
+          <span class="text-sm sm:text-base leading-tight">🛡️ ป้องกัน</span>
+        </div>
+        <span class="text-[10px] font-bold opacity-85 mt-0.5">ลดดาเมจ • +25★</span>
       </button>
-      <button id="rpg-btn-burst" type="button" class="game-btn rpg-cmd-btn py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-fuchsia-400 to-purple-600 border-2 border-fuchsia-200/75 text-white font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer">
-        <span id="rpg-burst-name" class="text-sm sm:text-base leading-tight">💚 ฟื้นพลัง</span>
-        <span id="rpg-burst-cost" class="text-[10px] font-bold opacity-90">ใช้ 40★ • +2 ♥</span>
+      <button id="rpg-btn-burst" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-fuchsia-400 to-purple-600 border-2 border-fuchsia-200/80 text-white font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
+        <div class="flex items-center gap-1.5">
+          <span class="joy-pill">L</span>
+          <span id="rpg-burst-name" class="text-sm sm:text-base leading-tight">💚 ฟื้นพลัง</span>
+        </div>
+        <span id="rpg-burst-cost" class="text-[10px] font-bold opacity-90 mt-0.5">ใช้ 40★ • +2 ♥</span>
       </button>
+    </div>
+    <div id="rpg-joy-hint" class="text-center text-[10px] sm:text-[11px] text-slate-300/90 font-semibold">
+      🎮 Pro Controller: ◀▶ เลือกปุ่ม + กด <span class="text-amber-300 font-bold">A</span> ยืนยัน • หรือกดลัด <span class="text-amber-300 font-bold">Y</span> โจมตี / <span class="text-sky-300 font-bold">X</span> สกิล / <span class="text-emerald-300 font-bold">B</span> กัน / <span class="text-fuchsia-300 font-bold">L</span> ไม้ตาย
     </div>
   </footer>
 

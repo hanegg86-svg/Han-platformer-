@@ -2226,12 +2226,12 @@ function createBoss3D(theme) {
   const g = new THREE.Group();
 
   const BOSS_CFG = {
-    MUSHROOM: { size: 5.5, yOff: 2.75, glow: 0xc084fc, ring: 0xa855f7, rage: 0x84cc16, emissive: 0x3a2414 },
-    WATER:    { size: 5.8, yOff: 2.85, glow: 0x00e5ff, ring: 0x38bdf8, rage: 0x22d3ee, emissive: 0x0a3b5c },
-    FIRE:     { size: 5.9, yOff: 2.90, glow: 0xff6b00, ring: 0xf97316, rage: 0xef4444, emissive: 0x7c2d12 },
-    THUNDER:  { size: 5.8, yOff: 2.85, glow: 0x38bdf8, ring: 0xfacc15, rage: 0x00e5ff, emissive: 0x262268 },
-    ICE:      { size: 5.8, yOff: 2.85, glow: 0x7dd3fc, ring: 0xbae6fd, rage: 0x38bdf8, emissive: 0x075985 },
-    SPACE:    { size: 6.2, yOff: 3.05, glow: 0xe879f9, ring: 0xf472b6, rage: 0x00f0ff, emissive: 0x3b0764 }
+    MUSHROOM: { size: 8.4, yOff: 4.15, glow: 0xc084fc, ring: 0xa855f7, rage: 0x84cc16, emissive: 0x3a2414 },
+    WATER:    { size: 8.8, yOff: 4.30, glow: 0x00e5ff, ring: 0x38bdf8, rage: 0x22d3ee, emissive: 0x0a3b5c },
+    FIRE:     { size: 8.9, yOff: 4.35, glow: 0xff6b00, ring: 0xf97316, rage: 0xef4444, emissive: 0x7c2d12 },
+    THUNDER:  { size: 8.8, yOff: 4.30, glow: 0x38bdf8, ring: 0xfacc15, rage: 0x00e5ff, emissive: 0x262268 },
+    ICE:      { size: 8.8, yOff: 4.30, glow: 0x7dd3fc, ring: 0xbae6fd, rage: 0x38bdf8, emissive: 0x075985 },
+    SPACE:    { size: 9.4, yOff: 4.60, glow: 0xe879f9, ring: 0xf472b6, rage: 0x00f0ff, emissive: 0x3b0764 }
   };
   const cfg = BOSS_CFG[theme] || BOSS_CFG.MUSHROOM;
 
@@ -2309,8 +2309,8 @@ function createBoss3D(theme) {
 
   const spritePivot = new THREE.Group();
   const spriteMesh = new THREE.Mesh(new THREE.PlaneGeometry(cfg.size, cfg.size), bossShaderMat);
-  spriteMesh.position.set(0, cfg.yOff, 0.12);
-  spriteMesh.renderOrder = 2;
+  spriteMesh.position.set(0, cfg.yOff, 0.65);
+  spriteMesh.renderOrder = 10;
   spritePivot.add(spriteMesh);
   g.add(spritePivot);
 
@@ -2324,12 +2324,12 @@ function createBoss3D(theme) {
     depthWrite: false
   }));
   backGlow.scale.set(cfg.size * 1.18, cfg.size * 1.1, 1);
-  backGlow.position.set(0, cfg.yOff, -0.35);
+  backGlow.position.set(0, cfg.yOff, 0.15);
   g.add(backGlow);
 
   // Ground Contact Shadow + Spinning 3D Magic Rune Circle
   const shadowDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(1.9, 24),
+    new THREE.CircleGeometry(2.85, 28),
     new THREE.MeshBasicMaterial({ color: 0x050714, transparent: true, opacity: 0.48, depthWrite: false })
   );
   shadowDisc.rotation.x = -Math.PI / 2;
@@ -2337,7 +2337,7 @@ function createBoss3D(theme) {
   g.add(shadowDisc);
 
   const runeRing = new THREE.Mesh(
-    new THREE.TorusGeometry(2.05, 0.065, 8, 36),
+    new THREE.TorusGeometry(3.1, 0.085, 8, 42),
     new THREE.MeshBasicMaterial({ color: cfg.ring, transparent: true, opacity: 0.68 })
   );
   runeRing.rotation.x = Math.PI / 2;
@@ -2349,12 +2349,12 @@ function createBoss3D(theme) {
   spinPart.position.set(0, cfg.yOff * 0.85, 0);
   if (theme === 'SPACE') {
     const gal1 = new THREE.Mesh(
-      new THREE.TorusGeometry(2.85, 0.065, 8, 40),
+      new THREE.TorusGeometry(4.0, 0.085, 8, 44),
       new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.68 })
     );
     gal1.rotation.x = 1.25; gal1.rotation.y = 0.35;
     const gal2 = new THREE.Mesh(
-      new THREE.TorusGeometry(3.25, 0.05, 8, 40),
+      new THREE.TorusGeometry(4.5, 0.07, 8, 44),
       new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.62 })
     );
     gal2.rotation.x = 1.42; gal2.rotation.y = -0.38;
@@ -2364,7 +2364,7 @@ function createBoss3D(theme) {
     for (let k = 0; k < 4; k++) {
       const a = (k / 4) * Math.PI * 2;
       const sh = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), shardMat);
-      sh.position.set(Math.cos(a) * 2.55, Math.sin(a * 2) * 0.55, Math.sin(a) * 1.25);
+      sh.position.set(Math.cos(a) * 3.85, Math.sin(a * 2) * 0.85, Math.sin(a) * 1.45);
       spinPart.add(sh);
     }
   }

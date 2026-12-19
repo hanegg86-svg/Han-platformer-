@@ -2156,6 +2156,16 @@ function pollGamepad() {
     }
   }
 
+  if (typeof RPG !== 'undefined' && RPG.active && overlayShop.classList.contains('hidden')) {
+    handleRpgGamepad(btn, wantLeft, wantRight);
+    gpState.prevJump = jumpNow;
+    gpState.prevDash = dashNow;
+    gpState.prevBurst = burstNow;
+    gpState.prevPlus = plusNow;
+    gpState.prevMinus = minusNow;
+    return;
+  }
+
   if (isPlayableMode() && overlayShop.classList.contains('hidden')) {
     if (jumpNow && !gpState.prevJump) {
       if (elJump) flashBtn(elJump, true);
