@@ -1817,10 +1817,7 @@ try {
 } catch (_) {}
 
 function resetAllGameProgress() {
-  const ok = window.confirm('ต้องการรีเซ็ตข้อมูลเกมทั้งหมดใช่ไหม?
-• ล้างเหรียญดาว (★) เป็น 0
-• ล้างอัปเกรดสกิลทั้งหมดเป็น Lv.0
-• ล้างมนต์อสูร 6 ธาตุ และตัวละครที่ปลดล็อกทั้งหมด');
+  const ok = window.confirm('ต้องการรีเซ็ตข้อมูลเกมทั้งหมดใช่ไหม?\n• ล้างเหรียญดาว (★) เป็น 0\n• ล้างอัปเกรดสกิลทั้งหมดเป็น Lv.0\n• ล้างมนต์อสูร 6 ธาตุ และตัวละครที่ปลดล็อกทั้งหมด');
   if (!ok) return;
   try { localStorage.removeItem(SHOP_STORAGE_KEY); } catch (_) {}
   const keepPerf = shopData.perfMode || 'HIGH_FPS';
