@@ -64,9 +64,10 @@ function startNewGame(startAt = 'STAGE1') {
   STATE.maxLives = diff.lives;
   STATE.score = 0;
   STATE.starEnergy = 35;
-  player.maxHp = diff.maxHp;
+  player.maxHp = (typeof getEffectiveMaxHp === "function") ? getEffectiveMaxHp() : diff.maxHp;
   player.hp = player.maxHp;
   player.invulnTimer = 0; player.trappedBubble = 0; player.frozenHits = 0;
+  HeroTrail3D.reset(0, 2.0);
   player.atkAnimTimer = 0; player.runCycle = 0;
   overlayTitle.classList.add('hidden');
   overlayGameOver.classList.add('hidden');
@@ -81,6 +82,26 @@ function startNewGame(startAt = 'STAGE1') {
   else setupStage1(true, 1);
 }
 
+
+function returnToTitleMenu() {
+  if (typeof exitRpgBossBattle === 'function') exitRpgBossBattle();
+  if (typeof overlayEnding !== 'undefined' && overlayEnding && !overlayEnding.classList.contains('hidden')) {
+    try { endingVideo.pause(); } catch (_) {}
+    overlayEnding.classList.add('hidden');
+  }
+  if (typeof bossHud !== 'undefined' && bossHud) bossHud.classList.add('hidden');
+  if (typeof overlayGameOver !== 'undefined' && overlayGameOver) overlayGameOver.classList.add('hidden');
+  if (typeof overlayVictory !== 'undefined' && overlayVictory) overlayVictory.classList.add('hidden');
+  if (typeof overlayShop !== 'undefined' && overlayShop) overlayShop.classList.add('hidden');
+  if (typeof warpOverlay !== 'undefined' && warpOverlay) warpOverlay.classList.add('hidden');
+  if (typeof tipBanner !== 'undefined' && tipBanner) tipBanner.classList.add('hidden');
+  if (typeof stageIntroBanner !== 'undefined' && stageIntroBanner) stageIntroBanner.classList.add('hidden');
+  STATE.mode = 'TITLE';
+  if (typeof overlayTitle !== 'undefined' && overlayTitle) overlayTitle.classList.remove('hidden');
+  if (typeof updateHUD === 'function') updateHUD();
+  if (typeof renderDifficultySelector === 'function') renderDifficultySelector();
+}
+
 function triggerGameOver() {
   STATE.mode = 'GAMEOVER';
   STATE.lives = Math.max(0, (STATE.lives || 1) - 1);
@@ -92,6 +113,10 @@ function triggerGameOver() {
   const btnRetryS1 = document.getElementById('btn-retry-stage1');
 
   if (STATE.lives <= 0) {
+    // Out of all lives -> go straight back to the Start Title Menu!
+    returnToTitleMenu();
+    showTip('💥 ชีวิตหมดแล้ว! กลับสู่หน้าเมนูหลัก', 3.5);
+    return;
     if (btnRetryEl) btnRetryEl.classList.add('hidden');
     if (cpNote) {
       cpNote.className = 'text-rose-300 text-xs font-extrabold mb-4';
@@ -649,6 +674,33 @@ function animateHero3D(dt) {
   const dashing = (player.dashTimer || 0) > 0;
   const attacking = (player.atkAnimTimer || 0) > 0;
 
+  if (ud.is25DHybridHero && ud.heroShaderMat) {
+    if (attacking) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
+    const u = ud.heroShaderMat.uniforms;
+    u.uTime.value = t;
+    u.uFlipX.value = (player.facing < 0) ? -1.0 : 1.0;
+    u.uBurst.value = (player.burstTimer || 0) > 0 ? 1.0 : 0.0;
+
+    // Select expressive pose: hurt | attack | jump | run | idle
+    const hurtAnim = (player.invulnTimer || 0) > 0.65;
+    const pose = hurtAnim ? 'hurt' : (attacking ? 'attack' : ((airborne || dashing) ? 'jump' : (running ? 'run' : 'idle')));
+    if (typeof ud.setHeroPose === 'function') ud.setHeroPose(pose);
+
+    if (ud.bodyPivot) {
+      const fDir = player.facing || 1;
+      const bob = running ? Math.abs(Math.sin(t * 15.0)) * 0.14 : Math.sin(t * 4.2) * 0.05;
+      const lean = dashing ? -fDir * 0.16 : (running ? -fDir * 0.08 : Math.sin(t * 2.5) * 0.025);
+      ud.bodyPivot.position.y += (bob - ud.bodyPivot.position.y) * Math.min(1, dt * 16);
+      ud.bodyPivot.rotation.z += (lean - ud.bodyPivot.rotation.z) * Math.min(1, dt * 14);
+    }
+    if (ud.starCompanion) {
+      ud.starCompanion.position.y = 2.38 + Math.sin(t * 4.6) * 0.13;
+      ud.starCompanion.position.x = (player.facing < 0 ? -0.1 : 0.1) + Math.cos(t * 3.0) * 0.08;
+      ud.starCompanion.rotation.y += dt * 2.4;
+    }
+    return;
+  }
+
   if (attacking) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
   if (running) player.runCycle = (player.runCycle || 0) + dt * Math.min(20, 9 + spd * 1.15);
 
@@ -777,16 +829,21 @@ function update(dt) {
     if (STATE.lightningFlash <= 0) lightningFlashEl.classList.add('hidden');
   }
 
-  // Particles
+  // Soft Glowing Sprite Particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.mesh.position.x += p.vx * dt;
     p.mesh.position.y += p.vy * dt;
     p.mesh.position.z += p.vz * dt;
-    p.vy -= 14 * dt;
-    p.mesh.rotation.x += 6 * dt; p.mesh.rotation.y += 6 * dt;
+    p.vy -= 12 * dt;
     p.life -= dt;
-    p.mesh.scale.setScalar(Math.max(0.01, p.life / p.maxLife));
+    const ratio = Math.max(0.01, p.life / p.maxLife);
+    const sc = (p.baseScale || 0.45) * (0.35 + ratio * 0.85);
+    p.mesh.scale.set(sc, sc, 1);
+    if (p.mesh.material) {
+      p.mesh.material.opacity = ratio;
+      if (typeof p.mesh.material.rotation === 'number') p.mesh.material.rotation += 4.5 * dt;
+    }
     if (p.life <= 0) { worldGroup.remove(p.mesh); particles.splice(i, 1); }
   }
 
@@ -843,9 +900,25 @@ function update(dt) {
   }
 
   if (!isPlayableMode()) {
+    HeroTrail3D.update(dt, player, false);
     camera.position.set(2 + Math.sin(STATE.time * 0.5) * 1.8, 4.4 + portraitYOffset, 15.8 * portraitZoom);
     camera.lookAt(3.5, 2.0 + portraitYOffset * 0.6, 0);
+    updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
     return;
+  }
+
+  // Turn-Based RPG Boss Battle Mode
+  if (STATE.mode === 'PLAY_BOSS' && boss) {
+    if (boss.state === 'DEFEATED') {
+      updateBossAI(dt);
+      updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
+      return;
+    }
+    if (!RPG.active) initRpgBossBattle();
+    updateRpgBossBattle(dt);
+    return;
+  } else if (typeof RPG !== 'undefined' && RPG.active) {
+    exitRpgBossBattle();
   }
 
   // Player timers
@@ -934,7 +1007,7 @@ function update(dt) {
 
   // Sync 3D Hero Mesh
   heroMesh.position.set(player.x, player.y, 0);
-  const targetRotY = player.facing === 1 ? 0.32 : -0.32;
+  const targetRotY = (heroMesh.userData && heroMesh.userData.is25DHybridHero) ? 0 : (player.facing === 1 ? 0.32 : -0.32);
   heroMesh.rotation.y += (targetRotY - heroMesh.rotation.y) * Math.min(1, dt * 16);
   heroMesh.scale.set(player.squashX, player.squashY, player.squashX);
   heroMesh.visible = !(player.invulnTimer > 0 && Math.floor(STATE.time * 16) % 2 === 0);
@@ -1615,9 +1688,10 @@ function update(dt) {
 
   // Portal check -> Every Adventure Stage warps to its Themed 3D Boss!
   if (portal && !isSpace) {
+    if (portal.vortexUniforms) portal.vortexUniforms.uTime.value = STATE.time;
     portal.rings.forEach((r, idx) => {
-      r.rotation.z += dt * (2.0 + idx * 0.45) * (idx % 2 === 0 ? 1 : -1);
-      r.rotation.x = Math.sin(STATE.time * 2 + idx) * 0.35;
+      r.rotation.z += dt * (1.2 + (idx % 3) * 0.35) * (idx % 2 === 0 ? 1 : -1);
+      r.rotation.x = Math.sin(STATE.time * 1.8 + idx) * 0.25;
     });
     if (portal.sealGroup && portal.locked) {
       portal.sealGroup.rotation.z = Math.sin(STATE.time * 3.5) * 0.12;
@@ -1755,18 +1829,36 @@ function update(dt) {
   if (STATE.shakeTime > 0) { sx = (Math.random() - 0.5) * STATE.shakeMag * 2; sy = (Math.random() - 0.5) * STATE.shakeMag * 2; }
   camera.lookAt(camera.position.x + sx, camera.position.y - 1.3 - portraitYOffset * 0.25 + sy, 0);
 
+  HeroTrail3D.update(dt, player, heroMesh.visible && isPlayableMode());
+  updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
+
   dirLight.position.set(camera.position.x + 12, 22, 16);
   dirLight.target.position.set(camera.position.x, 0, 0);
 }
 
+let _fpsFrames = 0;
+let _fpsLast = 0;
+const _hudFpsEl = document.getElementById('hud-fps');
+
 function animate(ts) {
-  if (!lastTime) lastTime = ts;
-  const dt = Math.min(0.05, (ts - lastTime) / 1000);
-  lastTime = ts;
-  pollGamepad();
-  update(dt);
-  renderer.render(scene, camera);
   rafId = requestAnimationFrame(animate);
+  if (!lastTime) { lastTime = ts; _fpsLast = ts; }
+  const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
+  lastTime = ts;
+  _fpsFrames++;
+  if (ts - _fpsLast >= 500) {
+    const fps = Math.round((_fpsFrames * 1000) / (ts - _fpsLast));
+    if (_hudFpsEl) _hudFpsEl.textContent = fps + ' FPS';
+    _fpsFrames = 0;
+    _fpsLast = ts;
+  }
+  try {
+    pollGamepad();
+    update(dt);
+    renderGameFrame();
+  } catch (err) {
+    console.error('[GameLoop Error]', err);
+  }
 }
 
 // --- Controls & Events ---
@@ -1839,90 +1931,17 @@ document.getElementById('btn-start-stage6').addEventListener('click', () => star
 document.getElementById('btn-start-boss').addEventListener('click', () => startNewGame('BOSS'));
 document.getElementById('btn-retry').addEventListener('click', respawnFromCheckpoint);
 document.getElementById('btn-retry-stage1').addEventListener('click', () => startNewGame('STAGE1'));
-function returnToMenu() {
-  AudioFX.stopBGM();
-  keys.left = false; keys.right = false;
-  if (typeof overlayEnding !== 'undefined' && overlayEnding && !overlayEnding.classList.contains('hidden')) {
-    try { endingVideo.pause(); } catch (_) {}
-    overlayEnding.classList.add('hidden');
-  }
-  overlayShop.classList.add('hidden');
-  overlayGameOver.classList.add('hidden');
+document.getElementById('btn-play-again').addEventListener('click', () => {
   overlayVictory.classList.add('hidden');
-  warpOverlay.classList.add('hidden');
-  bossHud.classList.add('hidden');
-  tipBanner.classList.add('hidden');
-  if (stageIntroBanner) stageIntroBanner.classList.add('hidden');
-  STATE.mode = 'TITLE';
   renderDifficultyUI();
-  updateHUD();
   overlayTitle.classList.remove('hidden');
-}
-
-document.getElementById('btn-play-again').addEventListener('click', returnToMenu);
-const btnMenuTop = document.getElementById('btn-menu-top');
-if (btnMenuTop) btnMenuTop.addEventListener('click', returnToMenu);
-const btnGameOverMenu = document.getElementById('btn-gameover-menu');
-if (btnGameOverMenu) btnGameOverMenu.addEventListener('click', returnToMenu);
+  STATE.mode = 'TITLE';
+});
 document.getElementById('btn-restart-top').addEventListener('click', () => startNewGame('STAGE1'));
-
-// --- Reset Stars, Unlocked Characters/Skills & Hardcore Progress (2-Tap Safe Confirm) ---
-let resetConfirmArmed = false;
-let resetConfirmTimer = null;
-const btnResetProgress = document.getElementById('btn-reset-progress');
-const btnShopReset = document.getElementById('btn-shop-reset');
-
-function setResetButtonsText(armed) {
-  if (btnResetProgress) {
-    btnResetProgress.textContent = armed ? '⚠️ กดอีกครั้งเพื่อยืนยันรีเซ็ตทั้งหมด!' : '🗑️ รีเซ็ตดาว & สกิลตัวละคร';
-  }
-  if (btnShopReset) {
-    btnShopReset.textContent = armed ? '⚠️ กดซ้ำเพื่อยืนยัน!' : '🗑️ รีเซ็ตดาว & สกิล';
-  }
-}
-
-function resetAllProgress() {
-  AudioFX.init();
-  if (!resetConfirmArmed) {
-    resetConfirmArmed = true;
-    setResetButtonsText(true);
-    AudioFX.coin();
-    if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
-    resetConfirmTimer = setTimeout(() => {
-      resetConfirmArmed = false;
-      setResetButtonsText(false);
-    }, 3500);
-    return;
-  }
-  if (resetConfirmTimer) {
-    clearTimeout(resetConfirmTimer);
-    resetConfirmTimer = null;
-  }
-  resetConfirmArmed = false;
-  setResetButtonsText(false);
-
-  shopData.coins = 0;
-  shopData.owned = ['fire'];
-  shopData.selected = 'fire';
-  shopData.shopUnlocked = false;
-  shopData.hardcoreUnlocked = false;
-  shopData.selectedDiff = 'NORMAL';
-  saveShopData();
-
-  STATE.score = 0;
-  STATE.starEnergy = 35;
-  STATE.difficulty = 'NORMAL';
-  equipHeroMesh('fire');
-  renderDifficultyUI();
-  renderShop();
-  updateAttackButtonLabel();
-  updateHUD();
-  AudioFX.hurt();
-  showTip('🗑️ รีเซ็ตดาว (0 ★) และสกิลตัวละครทั้งหมดกลับเป็นค่าเริ่มต้นแล้ว!', 3.2);
-}
-
-if (btnResetProgress) btnResetProgress.addEventListener('click', resetAllProgress);
-if (btnShopReset) btnShopReset.addEventListener('click', resetAllProgress);
+const btnMenuTop = document.getElementById('btn-menu-top');
+if (btnMenuTop) btnMenuTop.addEventListener('click', returnToTitleMenu);
+const btnGameOverMenu = document.getElementById('btn-gameover-menu');
+if (btnGameOverMenu) btnGameOverMenu.addEventListener('click', returnToTitleMenu);
 
 btnMute.addEventListener('click', () => {
   AudioFX.init();
@@ -2380,6 +2399,16 @@ function pollGamepad() {
     }
   }
 
+  if (typeof RPG !== 'undefined' && RPG.active && overlayShop.classList.contains('hidden')) {
+    handleRpgGamepad(btn, wantLeft, wantRight);
+    gpState.prevJump = jumpNow;
+    gpState.prevDash = dashNow;
+    gpState.prevBurst = burstNow;
+    gpState.prevPlus = plusNow;
+    gpState.prevMinus = minusNow;
+    return;
+  }
+
   if (isPlayableMode() && overlayShop.classList.contains('hidden')) {
     if (jumpNow && !gpState.prevJump) {
       if (elJump) flashBtn(elJump, true);
@@ -2419,6 +2448,27 @@ function pollGamepad() {
 }
 
 window.onload = () => {
+  if (typeof applyPerformanceProfile === 'function') {
+    applyPerformanceProfile((shopData && shopData.perfMode) || 'HIGH_FPS');
+  }
+  const btnPerfMode = document.getElementById('btn-perf-mode');
+  if (btnPerfMode) {
+    btnPerfMode.addEventListener('click', () => {
+      AudioFX.init();
+      AudioFX.coin();
+      shopData.perfMode = (shopData.perfMode === 'HIGH_RES') ? 'HIGH_FPS' : 'HIGH_RES';
+      saveShopData();
+      applyPerformanceProfile(shopData.perfMode);
+      showTip(shopData.perfMode === 'HIGH_FPS' ? '⚡ เปิดโหมดลื่นมาก (High FPS) แล้ว!' : '✨ เปิดโหมดภาพคมชัด (HD) แล้ว!', 2.0);
+    });
+  }
+  const btnResetSave = document.getElementById('btn-reset-save');
+  if (btnResetSave) {
+    btnResetSave.addEventListener('click', () => {
+      AudioFX.init();
+      if (typeof resetAllGameProgress === 'function') resetAllGameProgress();
+    });
+  }
   handleResize();
   renderDifficultyUI();
   setupStage1(false);
