@@ -1969,7 +1969,9 @@ const introProgressBar = document.getElementById('intro-progress-bar');
 const btnWatchTrailer = document.getElementById('btn-watch-trailer');
 const trailerFileInput = document.getElementById('trailer-file-input');
 
+const TRAILER_URL = './trailer.mp4';
 let trailerAvailable = false;
+let trailerManualMode = false;
 let introDismissed = false;
 let introSafetyTimer = null;
 let localTrailerObjectUrl = null;
@@ -1981,6 +1983,7 @@ function updateIntroSoundLabel() {
 function closeIntroTrailer(immediate = false) {
   if (introDismissed && overlayIntro.classList.contains('hidden')) return;
   introDismissed = true;
+  trailerManualMode = false;
   if (introSafetyTimer) {
     clearTimeout(introSafetyTimer);
     introSafetyTimer = null;
@@ -1998,11 +2001,24 @@ function closeIntroTrailer(immediate = false) {
   }, 420);
 }
 
-function openIntroTrailer(startMuted = true) {
+function openIntroTrailer(startMuted = true, isManual = false) {
   introDismissed = false;
+  trailerManualMode = isManual;
   btnIntroPlay.classList.add('hidden');
   introProgressBar.style.width = '0%';
-  introVideo.currentTime = 0;
+
+  const targetSrc = localTrailerObjectUrl || TRAILER_URL;
+  if (!introVideo.getAttribute('src') || introVideo.error) {
+    introVideo.src = targetSrc;
+    try { introVideo.load(); } catch (_) {}
+  } else if (introVideo.readyState === 0) {
+    try { introVideo.load(); } catch (_) {}
+  }
+
+  try {
+    if (introVideo.readyState >= 1) introVideo.currentTime = 0;
+  } catch (_) {}
+
   introVideo.muted = startMuted;
   updateIntroSoundLabel();
   overlayIntro.style.opacity = '1';
@@ -2034,8 +2050,12 @@ introVideo.addEventListener('timeupdate', () => {
 introVideo.addEventListener('ended', () => closeIntroTrailer(false));
 
 introVideo.addEventListener('error', () => {
+  const wasManual = trailerManualMode;
   trailerAvailable = false;
   closeIntroTrailer(true);
+  if (wasManual && !localTrailerObjectUrl && trailerFileInput) {
+    trailerFileInput.click();
+  }
 });
 
 btnIntroSound.addEventListener('click', () => {
@@ -2065,11 +2085,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 btnWatchTrailer.addEventListener('click', () => {
-  if (trailerAvailable || localTrailerObjectUrl) {
-    openIntroTrailer(false);
-  } else {
-    trailerFileInput.click();
+  if (introSafetyTimer) {
+    clearTimeout(introSafetyTimer);
+    introSafetyTimer = null;
   }
+  openIntroTrailer(false, true);
 });
 
 trailerFileInput.addEventListener('change', (e) => {
@@ -2079,18 +2099,17 @@ trailerFileInput.addEventListener('change', (e) => {
   localTrailerObjectUrl = URL.createObjectURL(file);
   introVideo.src = localTrailerObjectUrl;
   trailerAvailable = true;
-  openIntroTrailer(false);
+  openIntroTrailer(false, true);
 });
 
-const TRAILER_URL = './trailer.mp4';
 function initIntroTrailer() {
   introVideo.src = TRAILER_URL;
-  openIntroTrailer(true);
+  openIntroTrailer(true, false);
   introSafetyTimer = setTimeout(() => {
-    if (!trailerAvailable && introVideo.readyState < 2) {
+    if (!trailerAvailable && !trailerManualMode && introVideo.readyState < 2) {
       closeIntroTrailer(true);
     }
-  }, 3000);
+  }, 6000);
 }
 
 // --- Ending Cutscene Video Controller (./ending.mp4) ---
@@ -2105,6 +2124,7 @@ const endingFileInput = document.getElementById('ending-file-input');
 
 const ENDING_URL = './ending.mp4';
 let endingAvailable = false;
+let endingManualMode = false;
 let endingDismissed = false;
 let endingSafetyTimer = null;
 let localEndingObjectUrl = null;
@@ -2124,6 +2144,7 @@ function updateEndingSoundLabel() {
 function closeEndingVideo(immediate = false) {
   if (endingDismissed && overlayEnding.classList.contains('hidden')) return;
   endingDismissed = true;
+  endingManualMode = false;
   if (endingSafetyTimer) {
     clearTimeout(endingSafetyTimer);
     endingSafetyTimer = null;
@@ -2142,18 +2163,28 @@ function closeEndingVideo(immediate = false) {
   setTimeout(finish, 420);
 }
 
-function openEndingVideo(startMuted = false) {
+function openEndingVideo(startMuted = false, isManual = false) {
   if (!overlayEnding || !endingVideo) {
     showVictoryOverlay();
     return;
   }
   endingDismissed = false;
+  endingManualMode = isManual;
   btnEndingPlay.classList.add('hidden');
   endingProgressBar.style.width = '0%';
-  if (!localEndingObjectUrl && !endingVideo.getAttribute('src')) {
-    endingVideo.src = ENDING_URL;
+
+  const targetSrc = localEndingObjectUrl || ENDING_URL;
+  if (!endingVideo.getAttribute('src') || endingVideo.error) {
+    endingVideo.src = targetSrc;
+    try { endingVideo.load(); } catch (_) {}
+  } else if (endingVideo.readyState === 0) {
+    try { endingVideo.load(); } catch (_) {}
   }
-  endingVideo.currentTime = 0;
+
+  try {
+    if (endingVideo.readyState >= 1) endingVideo.currentTime = 0;
+  } catch (_) {}
+
   endingVideo.muted = startMuted || AudioFX.muted;
   updateEndingSoundLabel();
   overlayVictory.classList.add('hidden');
@@ -2161,11 +2192,13 @@ function openEndingVideo(startMuted = false) {
   overlayEnding.classList.remove('hidden');
 
   if (endingSafetyTimer) clearTimeout(endingSafetyTimer);
-  endingSafetyTimer = setTimeout(() => {
-    if (!endingAvailable && endingVideo.readyState < 2) {
-      closeEndingVideo(true);
-    }
-  }, 3000);
+  if (!isManual) {
+    endingSafetyTimer = setTimeout(() => {
+      if (!endingAvailable && !endingManualMode && endingVideo.readyState < 2) {
+        closeEndingVideo(true);
+      }
+    }, 6000);
+  }
 
   const playPromise = endingVideo.play();
   if (playPromise && typeof playPromise.catch === 'function') {
@@ -2200,8 +2233,12 @@ if (endingVideo) {
   endingVideo.addEventListener('ended', () => closeEndingVideo(false));
 
   endingVideo.addEventListener('error', () => {
+    const wasManual = endingManualMode;
     endingAvailable = false;
     closeEndingVideo(true);
+    if (wasManual && !localEndingObjectUrl && endingFileInput) {
+      endingFileInput.click();
+    }
   });
 }
 
@@ -2237,11 +2274,11 @@ window.addEventListener('keydown', (e) => {
 
 if (btnWatchEnding) {
   btnWatchEnding.addEventListener('click', () => {
-    if (endingAvailable || localEndingObjectUrl) {
-      openEndingVideo(false);
-    } else if (endingFileInput) {
-      endingFileInput.click();
+    if (endingSafetyTimer) {
+      clearTimeout(endingSafetyTimer);
+      endingSafetyTimer = null;
     }
+    openEndingVideo(false, true);
   });
 }
 
@@ -2253,7 +2290,7 @@ if (endingFileInput) {
     localEndingObjectUrl = URL.createObjectURL(file);
     endingVideo.src = localEndingObjectUrl;
     endingAvailable = true;
-    openEndingVideo(false);
+    openEndingVideo(false, true);
   });
 }
 
