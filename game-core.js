@@ -1839,13 +1839,90 @@ document.getElementById('btn-start-stage6').addEventListener('click', () => star
 document.getElementById('btn-start-boss').addEventListener('click', () => startNewGame('BOSS'));
 document.getElementById('btn-retry').addEventListener('click', respawnFromCheckpoint);
 document.getElementById('btn-retry-stage1').addEventListener('click', () => startNewGame('STAGE1'));
-document.getElementById('btn-play-again').addEventListener('click', () => {
+function returnToMenu() {
+  AudioFX.stopBGM();
+  keys.left = false; keys.right = false;
+  if (typeof overlayEnding !== 'undefined' && overlayEnding && !overlayEnding.classList.contains('hidden')) {
+    try { endingVideo.pause(); } catch (_) {}
+    overlayEnding.classList.add('hidden');
+  }
+  overlayShop.classList.add('hidden');
+  overlayGameOver.classList.add('hidden');
   overlayVictory.classList.add('hidden');
-  renderDifficultyUI();
-  overlayTitle.classList.remove('hidden');
+  warpOverlay.classList.add('hidden');
+  bossHud.classList.add('hidden');
+  tipBanner.classList.add('hidden');
+  if (stageIntroBanner) stageIntroBanner.classList.add('hidden');
   STATE.mode = 'TITLE';
-});
+  renderDifficultyUI();
+  updateHUD();
+  overlayTitle.classList.remove('hidden');
+}
+
+document.getElementById('btn-play-again').addEventListener('click', returnToMenu);
+const btnMenuTop = document.getElementById('btn-menu-top');
+if (btnMenuTop) btnMenuTop.addEventListener('click', returnToMenu);
+const btnGameOverMenu = document.getElementById('btn-gameover-menu');
+if (btnGameOverMenu) btnGameOverMenu.addEventListener('click', returnToMenu);
 document.getElementById('btn-restart-top').addEventListener('click', () => startNewGame('STAGE1'));
+
+// --- Reset Stars, Unlocked Characters/Skills & Hardcore Progress (2-Tap Safe Confirm) ---
+let resetConfirmArmed = false;
+let resetConfirmTimer = null;
+const btnResetProgress = document.getElementById('btn-reset-progress');
+const btnShopReset = document.getElementById('btn-shop-reset');
+
+function setResetButtonsText(armed) {
+  if (btnResetProgress) {
+    btnResetProgress.textContent = armed ? '⚠️ กดอีกครั้งเพื่อยืนยันรีเซ็ตทั้งหมด!' : '🗑️ รีเซ็ตดาว & สกิลตัวละคร';
+  }
+  if (btnShopReset) {
+    btnShopReset.textContent = armed ? '⚠️ กดซ้ำเพื่อยืนยัน!' : '🗑️ รีเซ็ตดาว & สกิล';
+  }
+}
+
+function resetAllProgress() {
+  AudioFX.init();
+  if (!resetConfirmArmed) {
+    resetConfirmArmed = true;
+    setResetButtonsText(true);
+    AudioFX.coin();
+    if (resetConfirmTimer) clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = setTimeout(() => {
+      resetConfirmArmed = false;
+      setResetButtonsText(false);
+    }, 3500);
+    return;
+  }
+  if (resetConfirmTimer) {
+    clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = null;
+  }
+  resetConfirmArmed = false;
+  setResetButtonsText(false);
+
+  shopData.coins = 0;
+  shopData.owned = ['fire'];
+  shopData.selected = 'fire';
+  shopData.shopUnlocked = false;
+  shopData.hardcoreUnlocked = false;
+  shopData.selectedDiff = 'NORMAL';
+  saveShopData();
+
+  STATE.score = 0;
+  STATE.starEnergy = 35;
+  STATE.difficulty = 'NORMAL';
+  equipHeroMesh('fire');
+  renderDifficultyUI();
+  renderShop();
+  updateAttackButtonLabel();
+  updateHUD();
+  AudioFX.hurt();
+  showTip('🗑️ รีเซ็ตดาว (0 ★) และสกิลตัวละครทั้งหมดกลับเป็นค่าเริ่มต้นแล้ว!', 3.2);
+}
+
+if (btnResetProgress) btnResetProgress.addEventListener('click', resetAllProgress);
+if (btnShopReset) btnShopReset.addEventListener('click', resetAllProgress);
 
 btnMute.addEventListener('click', () => {
   AudioFX.init();
