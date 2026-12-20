@@ -120,10 +120,8 @@ function showTip(text, dur = 4.5) {
 }
 
 function addShake(t, m) {
-  const gentleT = Math.min(0.22, t * 0.45);
-  const gentleM = Math.min(0.07, m * 0.16);
-  STATE.shakeTime = Math.max(STATE.shakeTime, gentleT);
-  STATE.shakeMag = Math.max(STATE.shakeMag, gentleM);
+  STATE.shakeTime = Math.max(STATE.shakeTime, t);
+  STATE.shakeMag = Math.max(STATE.shakeMag, m);
 }
 
 function spawnParticles3D(x, y, count, colors, spdMin = 2.5, spdMax = 8.5, lifeMax = 0.65) {
@@ -3214,7 +3212,7 @@ function grantBossDefeatSummon(bossTheme) {
   }
   if (rew.alreadyMax) {
     addScoreAndCoins(150);
-    return '⭐ ' + sName + ' เต็ม Lv.5 MAX แล้ว! (+โบนัสดาว)';
+    return '⭐ ' + sName + ' เต็ม Lv.' + SUMMON_MAX_LV + ' MAX แล้ว! (+โบนัสดาว)';
   }
   return '';
 }
@@ -3898,10 +3896,8 @@ function updateRpgBossBattle(dt) {
   let sx = 0, sy = 0;
   if (STATE.shakeTime > 0) {
     STATE.shakeTime = Math.max(0, STATE.shakeTime - dt);
-    const fade = Math.min(1, STATE.shakeTime / 0.16);
-    sx = (Math.random() - 0.5) * STATE.shakeMag * 1.4 * fade;
-    sy = (Math.random() - 0.5) * STATE.shakeMag * 1.1 * fade;
-    if (STATE.shakeTime <= 0) STATE.shakeMag = 0;
+    sx = (Math.random() - 0.5) * STATE.shakeMag * 2;
+    sy = (Math.random() - 0.5) * STATE.shakeMag * 2;
   }
   camera.lookAt(camera.position.x + sx, 3.1 + sy, 0);
   HeroTrail3D.update(dt, player, RPG.phase === 'HERO_ANIM');

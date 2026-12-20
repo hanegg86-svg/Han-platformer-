@@ -1777,7 +1777,7 @@ const SKILL_UPGRADES = [
   { id: 'atk',    icon: '⚔️', name: 'พลังโจมตี',          maxLv: 5, costs: [1500, 4000, 8500, 16000, 28000],  desc: 'เพิ่มดาเมจโจมตีปกติ +1 ต่อเลเวล' },
   { id: 'skill',  icon: '🔥', name: 'ความแรงสกิล & ไม้ตาย', maxLv: 5, costs: [2000, 5000, 10500, 19000, 32000], desc: 'เพิ่มดาเมจสกิลและท่าไม้ตาย +2 ต่อเลเวล' },
   { id: 'hp',     icon: '❤️', name: 'หัวใจสูงสุด',         maxLv: 4, costs: [2500, 6500, 14000, 26000],        desc: 'เพิ่มพลังชีวิตสูงสุด +1 หัวใจต่อเลเวล' },
-  { id: 'summon', icon: '🐉', name: 'พลังมนต์อสูร',        maxLv: 5, costs: [2200, 5500, 11500, 21000, 35000], desc: 'มนต์อสูรแรงขึ้น +3 และชาร์จเกจไวขึ้น +15%/เลเวล' },
+  { id: 'summon', icon: '🐉', name: 'พลังมนต์อสูร',        maxLv: 4, costs: [2200, 5500, 11500, 21000],        desc: 'มนต์อสูรแรงขึ้น +3 และชาร์จเกจไวขึ้น +15%/เลเวล' },
   { id: 'guard',  icon: '🛡️', name: 'ประสาทสัมผัสกัน',     maxLv: 4, costs: [1800, 4800, 10000, 20000],        desc: 'ขยายโซน Perfect Guard +12% และสวนกลับแรงขึ้น +1/เลเวล' }
 ];
 const SHOP_STORAGE_KEY = 'fire_star_shop_v1';
@@ -1807,7 +1807,7 @@ try {
     }
     if (saved.summons && typeof saved.summons === 'object') {
       ['nature', 'water', 'fire', 'thunder', 'ice', 'cosmos'].forEach((sid) => {
-        shopData.summons[sid] = Math.max(0, Math.min(5, Math.floor(Number(saved.summons[sid]) || 0)));
+        shopData.summons[sid] = Math.max(0, Math.min(4, Math.floor(Number(saved.summons[sid]) || 0)));
       });
     }
     if (saved.perfMode === 'HIGH_RES' || saved.perfMode === 'HIGH_FPS') {
@@ -1859,7 +1859,7 @@ const BOSS_TO_SUMMON = {
   SPACE:    'cosmos'
 };
 const SUMMON_ORDER = ['nature', 'water', 'fire', 'thunder', 'ice', 'cosmos'];
-const SUMMON_MAX_LV = 5;
+const SUMMON_MAX_LV = 4;
 
 function getUpgradeLevel(id) {
   return (shopData && shopData.upgrades && Number(shopData.upgrades[id])) || 0;
