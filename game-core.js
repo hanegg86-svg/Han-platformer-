@@ -64,10 +64,9 @@ function startNewGame(startAt = 'STAGE1') {
   STATE.maxLives = diff.lives;
   STATE.score = 0;
   STATE.starEnergy = 35;
-  player.maxHp = (typeof getEffectiveMaxHp === "function") ? getEffectiveMaxHp() : diff.maxHp;
+  player.maxHp = diff.maxHp;
   player.hp = player.maxHp;
   player.invulnTimer = 0; player.trappedBubble = 0; player.frozenHits = 0;
-  HeroTrail3D.reset(0, 2.0);
   player.atkAnimTimer = 0; player.runCycle = 0;
   overlayTitle.classList.add('hidden');
   overlayGameOver.classList.add('hidden');
@@ -82,22 +81,6 @@ function startNewGame(startAt = 'STAGE1') {
   else setupStage1(true, 1);
 }
 
-
-function returnToTitleMenu() {
-  if (typeof exitRpgBossBattle === 'function') exitRpgBossBattle();
-  if (typeof bossHud !== 'undefined' && bossHud) bossHud.classList.add('hidden');
-  if (typeof overlayGameOver !== 'undefined' && overlayGameOver) overlayGameOver.classList.add('hidden');
-  if (typeof overlayVictory !== 'undefined' && overlayVictory) overlayVictory.classList.add('hidden');
-  if (typeof overlayShop !== 'undefined' && overlayShop) overlayShop.classList.add('hidden');
-  if (typeof warpOverlay !== 'undefined' && warpOverlay) warpOverlay.classList.add('hidden');
-  if (typeof tipBanner !== 'undefined' && tipBanner) tipBanner.classList.add('hidden');
-  if (typeof stageIntroBanner !== 'undefined' && stageIntroBanner) stageIntroBanner.classList.add('hidden');
-  STATE.mode = 'TITLE';
-  if (typeof overlayTitle !== 'undefined' && overlayTitle) overlayTitle.classList.remove('hidden');
-  if (typeof updateHUD === 'function') updateHUD();
-  if (typeof renderDifficultySelector === 'function') renderDifficultySelector();
-}
-
 function triggerGameOver() {
   STATE.mode = 'GAMEOVER';
   STATE.lives = Math.max(0, (STATE.lives || 1) - 1);
@@ -109,10 +92,6 @@ function triggerGameOver() {
   const btnRetryS1 = document.getElementById('btn-retry-stage1');
 
   if (STATE.lives <= 0) {
-    // Out of all lives -> go straight back to the Start Title Menu!
-    returnToTitleMenu();
-    showTip('💥 ชีวิตหมดแล้ว! กลับสู่หน้าเมนูหลัก', 3.5);
-    return;
     if (btnRetryEl) btnRetryEl.classList.add('hidden');
     if (cpNote) {
       cpNote.className = 'text-rose-300 text-xs font-extrabold mb-4';
@@ -186,6 +165,7 @@ function respawnFromCheckpoint() {
 function triggerFinale() {
   STATE.mode = 'EXPLOSION_FINALE';
   STATE.finaleTimer = 0;
+  STATE.endingTriggered = false;
   addScoreAndCoins(1000);
   AudioFX.stopBGM();
   AudioFX.finale();
@@ -669,33 +649,6 @@ function animateHero3D(dt) {
   const dashing = (player.dashTimer || 0) > 0;
   const attacking = (player.atkAnimTimer || 0) > 0;
 
-  if (ud.is25DHybridHero && ud.heroShaderMat) {
-    if (attacking) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
-    const u = ud.heroShaderMat.uniforms;
-    u.uTime.value = t;
-    u.uFlipX.value = (player.facing < 0) ? -1.0 : 1.0;
-    u.uBurst.value = (player.burstTimer || 0) > 0 ? 1.0 : 0.0;
-
-    // Select expressive pose: hurt | attack | jump | run | idle
-    const hurtAnim = (player.invulnTimer || 0) > 0.65;
-    const pose = hurtAnim ? 'hurt' : (attacking ? 'attack' : ((airborne || dashing) ? 'jump' : (running ? 'run' : 'idle')));
-    if (typeof ud.setHeroPose === 'function') ud.setHeroPose(pose);
-
-    if (ud.bodyPivot) {
-      const fDir = player.facing || 1;
-      const bob = running ? Math.abs(Math.sin(t * 15.0)) * 0.14 : Math.sin(t * 4.2) * 0.05;
-      const lean = dashing ? -fDir * 0.16 : (running ? -fDir * 0.08 : Math.sin(t * 2.5) * 0.025);
-      ud.bodyPivot.position.y += (bob - ud.bodyPivot.position.y) * Math.min(1, dt * 16);
-      ud.bodyPivot.rotation.z += (lean - ud.bodyPivot.rotation.z) * Math.min(1, dt * 14);
-    }
-    if (ud.starCompanion) {
-      ud.starCompanion.position.y = 2.38 + Math.sin(t * 4.6) * 0.13;
-      ud.starCompanion.position.x = (player.facing < 0 ? -0.1 : 0.1) + Math.cos(t * 3.0) * 0.08;
-      ud.starCompanion.rotation.y += dt * 2.4;
-    }
-    return;
-  }
-
   if (attacking) player.atkAnimTimer = Math.max(0, player.atkAnimTimer - dt);
   if (running) player.runCycle = (player.runCycle || 0) + dt * Math.min(20, 9 + spd * 1.15);
 
@@ -824,21 +777,16 @@ function update(dt) {
     if (STATE.lightningFlash <= 0) lightningFlashEl.classList.add('hidden');
   }
 
-  // Soft Glowing Sprite Particles
+  // Particles
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.mesh.position.x += p.vx * dt;
     p.mesh.position.y += p.vy * dt;
     p.mesh.position.z += p.vz * dt;
-    p.vy -= 12 * dt;
+    p.vy -= 14 * dt;
+    p.mesh.rotation.x += 6 * dt; p.mesh.rotation.y += 6 * dt;
     p.life -= dt;
-    const ratio = Math.max(0.01, p.life / p.maxLife);
-    const sc = (p.baseScale || 0.45) * (0.35 + ratio * 0.85);
-    p.mesh.scale.set(sc, sc, 1);
-    if (p.mesh.material) {
-      p.mesh.material.opacity = ratio;
-      if (typeof p.mesh.material.rotation === 'number') p.mesh.material.rotation += 4.5 * dt;
-    }
+    p.mesh.scale.setScalar(Math.max(0.01, p.life / p.maxLife));
     if (p.life <= 0) { worldGroup.remove(p.mesh); particles.splice(i, 1); }
   }
 
@@ -884,11 +832,9 @@ function update(dt) {
     if (STATE.finaleTimer < 1.0 && Math.random() < 0.5 && boss) {
       spawnParticles3D(boss.x + (Math.random() - 0.5) * 3, boss.y + 1.5 + (Math.random() - 0.5) * 2, 8, [0xfde047, 0xf97316, 0xf472b6, 0x38bdf8], 3, 11, 1.0);
     }
-    if (STATE.finaleTimer >= 1.1 && overlayVictory.classList.contains('hidden')) {
-      overlayVictory.classList.remove('hidden');
-      victoryTitleBox.classList.remove('float-title-anim');
-      void victoryTitleBox.offsetWidth;
-      victoryTitleBox.classList.add('float-title-anim');
+    if (STATE.finaleTimer >= 1.1 && !STATE.endingTriggered) {
+      STATE.endingTriggered = true;
+      openEndingVideo(false);
     }
     camera.position.x += (0 - camera.position.x) * dt * 2;
     camera.position.y += (6.5 - camera.position.y) * dt * 1.5;
@@ -897,25 +843,9 @@ function update(dt) {
   }
 
   if (!isPlayableMode()) {
-    HeroTrail3D.update(dt, player, false);
     camera.position.set(2 + Math.sin(STATE.time * 0.5) * 1.8, 4.4 + portraitYOffset, 15.8 * portraitZoom);
     camera.lookAt(3.5, 2.0 + portraitYOffset * 0.6, 0);
-    updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
     return;
-  }
-
-  // Turn-Based RPG Boss Battle Mode
-  if (STATE.mode === 'PLAY_BOSS' && boss) {
-    if (boss.state === 'DEFEATED') {
-      updateBossAI(dt);
-      updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
-      return;
-    }
-    if (!RPG.active) initRpgBossBattle();
-    updateRpgBossBattle(dt);
-    return;
-  } else if (typeof RPG !== 'undefined' && RPG.active) {
-    exitRpgBossBattle();
   }
 
   // Player timers
@@ -1004,7 +934,7 @@ function update(dt) {
 
   // Sync 3D Hero Mesh
   heroMesh.position.set(player.x, player.y, 0);
-  const targetRotY = (heroMesh.userData && heroMesh.userData.is25DHybridHero) ? 0 : (player.facing === 1 ? 0.32 : -0.32);
+  const targetRotY = player.facing === 1 ? 0.32 : -0.32;
   heroMesh.rotation.y += (targetRotY - heroMesh.rotation.y) * Math.min(1, dt * 16);
   heroMesh.scale.set(player.squashX, player.squashY, player.squashX);
   heroMesh.visible = !(player.invulnTimer > 0 && Math.floor(STATE.time * 16) % 2 === 0);
@@ -1685,10 +1615,9 @@ function update(dt) {
 
   // Portal check -> Every Adventure Stage warps to its Themed 3D Boss!
   if (portal && !isSpace) {
-    if (portal.vortexUniforms) portal.vortexUniforms.uTime.value = STATE.time;
     portal.rings.forEach((r, idx) => {
-      r.rotation.z += dt * (1.2 + (idx % 3) * 0.35) * (idx % 2 === 0 ? 1 : -1);
-      r.rotation.x = Math.sin(STATE.time * 1.8 + idx) * 0.25;
+      r.rotation.z += dt * (2.0 + idx * 0.45) * (idx % 2 === 0 ? 1 : -1);
+      r.rotation.x = Math.sin(STATE.time * 2 + idx) * 0.35;
     });
     if (portal.sealGroup && portal.locked) {
       portal.sealGroup.rotation.z = Math.sin(STATE.time * 3.5) * 0.12;
@@ -1823,39 +1752,21 @@ function update(dt) {
   camera.position.z += (targetCamZ - camera.position.z) * Math.min(1, dt * 4.0);
 
   let sx = 0, sy = 0;
-  if (STATE.shakeTime > 0) { const _sf = Math.min(1, STATE.shakeTime / 0.16); sx = (Math.random() - 0.5) * STATE.shakeMag * 1.4 * _sf; sy = (Math.random() - 0.5) * STATE.shakeMag * 1.1 * _sf; } else { STATE.shakeMag = 0; }
+  if (STATE.shakeTime > 0) { sx = (Math.random() - 0.5) * STATE.shakeMag * 2; sy = (Math.random() - 0.5) * STATE.shakeMag * 2; }
   camera.lookAt(camera.position.x + sx, camera.position.y - 1.3 - portraitYOffset * 0.25 + sy, 0);
-
-  HeroTrail3D.update(dt, player, heroMesh.visible && isPlayableMode());
-  updateParallaxBackdrop(dt, camera.position.x, camera.position.y, STATE.time);
 
   dirLight.position.set(camera.position.x + 12, 22, 16);
   dirLight.target.position.set(camera.position.x, 0, 0);
 }
 
-let _fpsFrames = 0;
-let _fpsLast = 0;
-const _hudFpsEl = document.getElementById('hud-fps');
-
 function animate(ts) {
-  rafId = requestAnimationFrame(animate);
-  if (!lastTime) { lastTime = ts; _fpsLast = ts; }
-  const dt = Math.min(0.05, Math.max(0.001, (ts - lastTime) / 1000));
+  if (!lastTime) lastTime = ts;
+  const dt = Math.min(0.05, (ts - lastTime) / 1000);
   lastTime = ts;
-  _fpsFrames++;
-  if (ts - _fpsLast >= 500) {
-    const fps = Math.round((_fpsFrames * 1000) / (ts - _fpsLast));
-    if (_hudFpsEl) _hudFpsEl.textContent = fps + ' FPS';
-    _fpsFrames = 0;
-    _fpsLast = ts;
-  }
-  try {
-    pollGamepad();
-    update(dt);
-    renderGameFrame();
-  } catch (err) {
-    console.error('[GameLoop Error]', err);
-  }
+  pollGamepad();
+  update(dt);
+  renderer.render(scene, camera);
+  rafId = requestAnimationFrame(animate);
 }
 
 // --- Controls & Events ---
@@ -1935,10 +1846,6 @@ document.getElementById('btn-play-again').addEventListener('click', () => {
   STATE.mode = 'TITLE';
 });
 document.getElementById('btn-restart-top').addEventListener('click', () => startNewGame('STAGE1'));
-const btnMenuTop = document.getElementById('btn-menu-top');
-if (btnMenuTop) btnMenuTop.addEventListener('click', returnToTitleMenu);
-const btnGameOverMenu = document.getElementById('btn-gameover-menu');
-if (btnGameOverMenu) btnGameOverMenu.addEventListener('click', returnToTitleMenu);
 
 btnMute.addEventListener('click', () => {
   AudioFX.init();
@@ -2090,6 +1997,170 @@ function initIntroTrailer() {
   }, 3000);
 }
 
+// --- Ending Cutscene Video Controller (./ending.mp4) ---
+const overlayEnding = document.getElementById('overlay-ending');
+const endingVideo = document.getElementById('ending-video');
+const btnEndingSound = document.getElementById('btn-ending-sound');
+const btnEndingSkip = document.getElementById('btn-ending-skip');
+const btnEndingPlay = document.getElementById('btn-ending-play');
+const endingProgressBar = document.getElementById('ending-progress-bar');
+const btnWatchEnding = document.getElementById('btn-watch-ending');
+const endingFileInput = document.getElementById('ending-file-input');
+
+const ENDING_URL = './ending.mp4';
+let endingAvailable = false;
+let endingDismissed = false;
+let endingSafetyTimer = null;
+let localEndingObjectUrl = null;
+
+function showVictoryOverlay() {
+  overlayVictory.classList.remove('hidden');
+  victoryTitleBox.classList.remove('float-title-anim');
+  void victoryTitleBox.offsetWidth;
+  victoryTitleBox.classList.add('float-title-anim');
+}
+
+function updateEndingSoundLabel() {
+  if (!btnEndingSound) return;
+  btnEndingSound.textContent = endingVideo.muted ? '🔇 แตะเพื่อเปิดเสียง' : '🔊 เปิดเสียงแล้ว';
+}
+
+function closeEndingVideo(immediate = false) {
+  if (endingDismissed && overlayEnding.classList.contains('hidden')) return;
+  endingDismissed = true;
+  if (endingSafetyTimer) {
+    clearTimeout(endingSafetyTimer);
+    endingSafetyTimer = null;
+  }
+  try { endingVideo.pause(); } catch (_) {}
+  const finish = () => {
+    overlayEnding.classList.add('hidden');
+    overlayEnding.style.opacity = '1';
+    showVictoryOverlay();
+  };
+  if (immediate) {
+    finish();
+    return;
+  }
+  overlayEnding.style.opacity = '0';
+  setTimeout(finish, 420);
+}
+
+function openEndingVideo(startMuted = false) {
+  if (!overlayEnding || !endingVideo) {
+    showVictoryOverlay();
+    return;
+  }
+  endingDismissed = false;
+  btnEndingPlay.classList.add('hidden');
+  endingProgressBar.style.width = '0%';
+  if (!localEndingObjectUrl && !endingVideo.getAttribute('src')) {
+    endingVideo.src = ENDING_URL;
+  }
+  endingVideo.currentTime = 0;
+  endingVideo.muted = startMuted || AudioFX.muted;
+  updateEndingSoundLabel();
+  overlayVictory.classList.add('hidden');
+  overlayEnding.style.opacity = '1';
+  overlayEnding.classList.remove('hidden');
+
+  if (endingSafetyTimer) clearTimeout(endingSafetyTimer);
+  endingSafetyTimer = setTimeout(() => {
+    if (!endingAvailable && endingVideo.readyState < 2) {
+      closeEndingVideo(true);
+    }
+  }, 3000);
+
+  const playPromise = endingVideo.play();
+  if (playPromise && typeof playPromise.catch === 'function') {
+    playPromise.catch(() => {
+      if (!endingDismissed) {
+        endingVideo.muted = true;
+        updateEndingSoundLabel();
+        endingVideo.play().catch(() => {
+          if (!endingDismissed) btnEndingPlay.classList.remove('hidden');
+        });
+      }
+    });
+  }
+}
+
+if (endingVideo) {
+  endingVideo.addEventListener('loadeddata', () => {
+    endingAvailable = true;
+    if (endingSafetyTimer) {
+      clearTimeout(endingSafetyTimer);
+      endingSafetyTimer = null;
+    }
+  });
+
+  endingVideo.addEventListener('timeupdate', () => {
+    if (endingVideo.duration && isFinite(endingVideo.duration)) {
+      const pct = Math.min(100, (endingVideo.currentTime / endingVideo.duration) * 100);
+      endingProgressBar.style.width = pct.toFixed(1) + '%';
+    }
+  });
+
+  endingVideo.addEventListener('ended', () => closeEndingVideo(false));
+
+  endingVideo.addEventListener('error', () => {
+    endingAvailable = false;
+    closeEndingVideo(true);
+  });
+}
+
+if (btnEndingSound) {
+  btnEndingSound.addEventListener('click', () => {
+    endingVideo.muted = !endingVideo.muted;
+    updateEndingSoundLabel();
+    if (endingVideo.paused) endingVideo.play().catch(() => {});
+  });
+}
+
+if (btnEndingPlay) {
+  btnEndingPlay.addEventListener('click', () => {
+    btnEndingPlay.classList.add('hidden');
+    endingVideo.muted = false;
+    updateEndingSoundLabel();
+    endingVideo.play().catch(() => {});
+  });
+}
+
+if (btnEndingSkip) {
+  btnEndingSkip.addEventListener('click', () => closeEndingVideo(false));
+}
+
+window.addEventListener('keydown', (e) => {
+  if (overlayEnding && !overlayEnding.classList.contains('hidden')) {
+    if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      closeEndingVideo(false);
+    }
+  }
+});
+
+if (btnWatchEnding) {
+  btnWatchEnding.addEventListener('click', () => {
+    if (endingAvailable || localEndingObjectUrl) {
+      openEndingVideo(false);
+    } else if (endingFileInput) {
+      endingFileInput.click();
+    }
+  });
+}
+
+if (endingFileInput) {
+  endingFileInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (localEndingObjectUrl) URL.revokeObjectURL(localEndingObjectUrl);
+    localEndingObjectUrl = URL.createObjectURL(file);
+    endingVideo.src = localEndingObjectUrl;
+    endingAvailable = true;
+    openEndingVideo(false);
+  });
+}
+
 // ============================================================
 // Nintendo Switch Pro Controller (Bluetooth) — HTML5 Gamepad API
 // ============================================================
@@ -2205,6 +2276,16 @@ function pollGamepad() {
     return;
   }
 
+  if (overlayEnding && !overlayEnding.classList.contains('hidden')) {
+    if ((plusNow && !gpState.prevPlus) || (jumpNow && !gpState.prevJump)) {
+      closeEndingVideo(false);
+    }
+    gpState.prevJump = jumpNow;
+    gpState.prevPlus = plusNow;
+    gpState.prevMinus = minusNow;
+    return;
+  }
+
   if (minusNow && !gpState.prevMinus) {
     if (overlayShop.classList.contains('hidden')) openShop();
     else closeShop();
@@ -2220,16 +2301,6 @@ function pollGamepad() {
     } else if (!overlayVictory.classList.contains('hidden')) {
       startNewGame('STAGE1');
     }
-  }
-
-  if (typeof RPG !== 'undefined' && RPG.active && overlayShop.classList.contains('hidden')) {
-    handleRpgGamepad(btn, wantLeft, wantRight);
-    gpState.prevJump = jumpNow;
-    gpState.prevDash = dashNow;
-    gpState.prevBurst = burstNow;
-    gpState.prevPlus = plusNow;
-    gpState.prevMinus = minusNow;
-    return;
   }
 
   if (isPlayableMode() && overlayShop.classList.contains('hidden')) {
@@ -2271,27 +2342,6 @@ function pollGamepad() {
 }
 
 window.onload = () => {
-  if (typeof applyPerformanceProfile === 'function') {
-    applyPerformanceProfile((shopData && shopData.perfMode) || 'HIGH_FPS');
-  }
-  const btnPerfMode = document.getElementById('btn-perf-mode');
-  if (btnPerfMode) {
-    btnPerfMode.addEventListener('click', () => {
-      AudioFX.init();
-      AudioFX.coin();
-      shopData.perfMode = (shopData.perfMode === 'HIGH_RES') ? 'HIGH_FPS' : 'HIGH_RES';
-      saveShopData();
-      applyPerformanceProfile(shopData.perfMode);
-      showTip(shopData.perfMode === 'HIGH_FPS' ? '⚡ เปิดโหมดลื่นมาก (High FPS) แล้ว!' : '✨ เปิดโหมดภาพคมชัด (HD) แล้ว!', 2.0);
-    });
-  }
-  const btnResetSave = document.getElementById('btn-reset-save');
-  if (btnResetSave) {
-    btnResetSave.addEventListener('click', () => {
-      AudioFX.init();
-      if (typeof resetAllGameProgress === 'function') resetAllGameProgress();
-    });
-  }
   handleResize();
   renderDifficultyUI();
   setupStage1(false);

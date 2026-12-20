@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Fire &amp; Star adventure space — 2.5D Hybrid Edition</title>
+  <title>Fire &amp; Star adventure space — 2.5D Full Prototype</title>
   <meta name="theme-color" content="#0f172a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,13 +14,6 @@
   <link rel="apple-touch-icon" href="./icon.png">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <!-- Phase 1: Post-Processing Selective Bloom Pipeline (graceful fallback if offline) -->
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Kanit:wght@400;600;700;800;900&display=swap');
     html, body {
@@ -58,6 +51,7 @@
       padding-left: max(0.65rem, env(safe-area-inset-left));
       padding-right: max(0.65rem, env(safe-area-inset-right));
     }
+    /* Responsive Action Deck: 2x2 grid on narrow Portrait Mobile, single row on Landscape & Tablet/Desktop */
     .action-cluster {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -75,6 +69,7 @@
     .key-hint {
       display: none;
     }
+    /* Tablet & Desktop (>= 640px) */
     @media (min-width: 640px) {
       .action-cluster {
         display: flex;
@@ -100,6 +95,7 @@
         display: block;
       }
     }
+    /* Mobile Landscape (short height <= 500px): slim single-row controls to maximize 3D viewport */
     @media (max-height: 500px) and (orientation: landscape) {
       .game-header {
         padding-top: 0.25rem !important;
@@ -134,6 +130,7 @@
         display: none !important;
       }
     }
+    /* Ready state for Ultimate Burst button (preserves responsive sizing classes!) */
     .burst-ready {
       background: linear-gradient(to bottom, #e879f9, #fcd34d, #fde047) !important;
       border-color: #ffffff !important;
@@ -158,51 +155,7 @@
     .float-title-anim {
       animation: floatTitleUp 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
-    #three-root canvas {
-      filter: none;
-    }
-  
-    @keyframes rpgFloatUp {
-      0% { opacity: 0; transform: translate(-50%, 8px) scale(0.75); }
-      18% { opacity: 1; transform: translate(-50%, -10px) scale(1.12); }
-      75% { opacity: 1; transform: translate(-50%, -44px) scale(1.0); }
-      100% { opacity: 0; transform: translate(-50%, -68px) scale(0.92); }
-    }
-    .rpg-float-pop {
-      position: absolute;
-      font-weight: 900;
-      text-shadow: 0 3px 10px rgba(0,0,0,0.92), 0 0 14px rgba(0,0,0,0.65);
-      pointer-events: none;
-      white-space: nowrap;
-      animation: rpgFloatUp 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-    .rpg-cmd-btn:disabled {
-      opacity: 0.42;
-      filter: grayscale(0.4);
-      pointer-events: none;
-    }
-
-  
-    .rpg-cmd-selected {
-      box-shadow: 0 0 0 3px #fde047, 0 0 22px rgba(253, 224, 71, 0.85) !important;
-      transform: translateY(-3px) scale(1.03);
-    }
-    .joy-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 1.35rem;
-      height: 1.25rem;
-      padding: 0 0.3rem;
-      border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.82);
-      color: #fde047;
-      border: 1px solid rgba(253, 224, 71, 0.7);
-      font-size: 10px;
-      font-weight: 900;
-      line-height: 1;
-    }
-
+      #three-root canvas { filter: saturate(1.24) contrast(1.06); }
   </style>
 </head>
 <body class="flex flex-col h-screen w-screen bg-[#0b0d21] text-white overflow-hidden">
@@ -226,7 +179,27 @@
   </div>
   <input id="trailer-file-input" type="file" accept="video/mp4,video/webm,video/*" class="hidden">
 
-  <!-- Top HUD -->
+  <!-- Ending Cutscene Video Overlay (linked to ./ending.mp4) -->
+  <div id="overlay-ending" class="fixed inset-0 z-50 bg-black flex items-center justify-center transition-opacity duration-500 hidden">
+    <video id="ending-video" class="w-full h-full object-contain bg-black" playsinline webkit-playsinline preload="auto"></video>
+    <div class="safe-top absolute top-0 left-0 right-0 flex items-center justify-between gap-2 px-4 py-3 bg-gradient-to-b from-black/75 via-black/35 to-transparent pointer-events-none">
+      <button id="btn-ending-sound" type="button" class="pointer-events-auto game-btn px-3.5 py-2 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-bold shadow-lg cursor-pointer">
+        🔊 เปิดเสียงแล้ว
+      </button>
+      <button id="btn-ending-skip" type="button" class="pointer-events-auto game-btn px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 border border-white/35 text-white text-xs sm:text-sm font-extrabold backdrop-blur-sm shadow-lg cursor-pointer">
+        ข้ามฉากจบ (SKIP) ⏭
+      </button>
+    </div>
+    <button id="btn-ending-play" type="button" class="hidden absolute px-6 py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-400 text-slate-950 font-extrabold text-base shadow-2xl cursor-pointer">
+      ▶ กดเพื่อเล่นฉากจบ
+    </button>
+    <div class="absolute bottom-0 left-0 right-0 h-1.5 bg-white/15">
+      <div id="ending-progress-bar" class="h-full bg-gradient-to-r from-fuchsia-400 via-amber-400 to-yellow-300 transition-all duration-150" style="width: 0%;"></div>
+    </div>
+  </div>
+  <input id="ending-file-input" type="file" accept="video/mp4,video/webm,video/*" class="hidden">
+
+  <!-- Top HUD (Adaptive for Portrait Mobile, Landscape Mobile & Tablet/Desktop) -->
   <header class="game-header safe-top flex items-center justify-between gap-1.5 sm:gap-2 pb-1.5 bg-slate-950/90 border-b border-white/10 shrink-0 z-20">
     <div class="flex items-center gap-2 sm:gap-3 min-w-0">
       <div id="hud-hearts" class="flex items-center gap-0.5 sm:gap-1 text-base sm:text-lg leading-none shrink-0" aria-label="พลังชีวิต"></div>
@@ -237,7 +210,7 @@
           <div id="hud-star-bar" class="h-full bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-500 transition-all duration-150" style="width: 35%"></div>
         </div>
       </div>
-      <div class="text-[11px] sm:text-sm font-semibold text-sky-200 truncate" id="hud-stage">ด่าน 1-1: ทุ่งเห็ดแฟนตาซี 2.5D</div>
+      <div class="text-[11px] sm:text-sm font-semibold text-sky-200 truncate" id="hud-stage">ด่าน 1: ทุ่งเห็ดแฟนตาซี 3D</div>
     </div>
 
     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -247,15 +220,11 @@
       <div class="text-[11px] sm:text-sm font-bold text-amber-300 bg-slate-900/90 border border-white/10 rounded-full px-2 sm:px-3 py-1">
         ★ <span id="hud-score">0</span>
       </div>
-      <span id="hud-fps" class="px-1.5 py-0.5 rounded-md bg-emerald-950/80 border border-emerald-400/40 text-emerald-300 text-[10px] font-mono font-bold whitespace-nowrap" title="เฟรมเรตปัจจุบัน">60 FPS</span>
       <button id="btn-shop-top" type="button" class="game-btn px-2 sm:px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/50 text-amber-200 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap" title="ร้านค้าตัวละคร">
         🛒<span class="hidden sm:inline"> ร้านค้า</span>
       </button>
       <button id="btn-mute" type="button" class="game-btn px-2 sm:px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap" title="เปิด/ปิดเสียง">
         🔊<span class="hidden sm:inline"> เสียง</span>
-      </button>
-      <button id="btn-menu-top" type="button" class="game-btn px-2 sm:px-2.5 py-1 rounded-lg bg-indigo-500/85 hover:bg-indigo-400 border border-indigo-300/60 text-white text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap" title="กลับหน้าเมนูหลัก">
-        🏠<span class="hidden sm:inline"> เมนู</span>
       </button>
       <button id="btn-restart-top" type="button" class="game-btn px-2 sm:px-2.5 py-1 rounded-lg bg-orange-500/90 hover:bg-orange-400 text-slate-950 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap" title="เริ่มใหม่">
         ↻<span class="hidden sm:inline"> เริ่มใหม่</span>
@@ -263,7 +232,7 @@
     </div>
   </header>
 
-  <!-- 2.5D Viewport -->
+  <!-- 3D Viewport -->
   <main id="viewport" class="relative flex-1 w-full min-h-0 overflow-hidden">
     <div id="three-root" class="w-full h-full"></div>
 
@@ -284,50 +253,19 @@
     <!-- Stage Intro Banner -->
     <div id="stage-intro-banner" class="hidden absolute top-14 sm:top-16 left-1/2 z-20 pointer-events-none text-center px-6 py-3 rounded-2xl bg-slate-950/85 border-2 border-amber-300/65 shadow-2xl backdrop-blur-sm min-w-[260px] sm:min-w-[360px]">
       <div id="stage-intro-tag" class="text-[11px] sm:text-xs font-extrabold tracking-widest uppercase text-amber-300 mb-0.5">2.5D WORLD 1</div>
-      <div id="stage-intro-title" class="text-xl sm:text-3xl font-black text-white">ด่าน 1-1: ทุ่งเห็ดแฟนตาซี 2.5D</div>
+      <div id="stage-intro-title" class="text-xl sm:text-3xl font-black text-white">ด่าน 1: ทุ่งเห็ดแฟนตาซี 3D</div>
       <div id="stage-intro-sub" class="text-xs sm:text-sm font-semibold text-sky-200/90 mt-0.5">Mushroom Fantasy Valley</div>
     </div>
 
     <!-- Boss HP Bar -->
     <div id="boss-hud" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-15 w-[min(90%,420px)] bg-slate-950/85 border border-purple-400/50 rounded-2xl px-4 py-2 shadow-xl backdrop-blur-sm pointer-events-none">
       <div class="flex items-center justify-between text-xs font-bold mb-1">
-        <span id="boss-name" class="text-purple-200 tracking-wide">👑 MUSHROOM KING BOSS</span>
+        <span id="boss-name" class="text-purple-200 tracking-wide">👑 MUSHROOM KING BOSS 3D</span>
         <span id="boss-hp-text" class="text-amber-300">100%</span>
       </div>
       <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-white/10">
         <div id="boss-hp-fill" class="h-full bg-gradient-to-r from-fuchsia-500 via-purple-500 to-rose-500 transition-all duration-150" style="width: 100%"></div>
       </div>
-    </div>
-
-
-    <!-- Turn-Based RPG Boss Status & Intent Banner -->
-    <div id="rpg-status-bar" class="hidden absolute top-[4.65rem] left-1/2 -translate-x-1/2 z-15 w-[min(92%,460px)] flex flex-col items-center gap-1 pointer-events-none">
-      <div id="rpg-turn-pill" class="px-4 py-1 rounded-full bg-slate-950/92 border-2 border-amber-300/75 text-amber-200 text-xs sm:text-sm font-extrabold shadow-xl backdrop-blur-md text-center">
-        ⚔️ เทิร์นของคุณ — เลือกคำสั่ง!
-      </div>
-      <div id="rpg-boss-intent" class="hidden px-3 py-0.5 rounded-full bg-rose-950/90 border border-rose-400/75 text-rose-200 text-[11px] sm:text-xs font-extrabold shadow animate-pulse text-center">
-        ⚠️ บอสกำลังชาร์จท่าไม้ตาย!
-      </div>
-      <div id="rpg-badges" class="flex flex-wrap justify-center gap-1"></div>
-    </div>
-
-    <!-- RPG Floating Damage / Callout Layer -->
-    <div id="rpg-float-layer" class="hidden absolute inset-0 z-15 pointer-events-none overflow-hidden"></div>
-
-    <!-- RPG Active Timing Bar Overlay -->
-    <div id="rpg-timing-wrap" class="hidden absolute bottom-4 left-1/2 -translate-x-1/2 z-20 w-[min(92%,420px)] bg-slate-950/92 border-2 border-amber-400/80 rounded-2xl p-3 shadow-2xl backdrop-blur-md">
-      <div class="flex items-center justify-between text-xs font-extrabold mb-2">
-        <span id="rpg-timing-label" class="text-amber-300">⚡ กดตรงโซนทองเพื่อติด CRIT!</span>
-        <span id="rpg-timing-hint" class="text-amber-200/90 text-[11px]">🎮 A/B/X/Y • แตะ • Space</span>
-      </div>
-      <div id="rpg-timing-track" class="relative w-full h-7 rounded-full bg-slate-800 border border-white/20 overflow-hidden shadow-inner mb-2.5">
-        <div id="rpg-timing-good" class="absolute top-0 bottom-0 bg-sky-400/45 border-x border-sky-300/60" style="left:28%;width:44%;"></div>
-        <div id="rpg-timing-perfect" class="absolute top-0 bottom-0 bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-300 shadow-[0_0_14px_rgba(253,224,71,0.95)]" style="left:43%;width:14%;"></div>
-        <div id="rpg-timing-cursor" class="absolute top-0 bottom-0 w-2.5 -ml-1.25 rounded-full bg-white shadow-[0_0_12px_#ffffff,0_0_20px_#38bdf8] border border-slate-950" style="left:0%;"></div>
-      </div>
-      <button id="rpg-timing-tap" type="button" class="game-btn w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-orange-400 text-slate-950 font-black text-sm sm:text-base shadow-lg cursor-pointer">
-        🎯 กดจังหวะ! (TAP)
-      </button>
     </div>
 
     <!-- Tip Banner -->
@@ -343,83 +281,78 @@
     <!-- Lightning Screen Flash -->
     <div id="lightning-flash" class="hidden absolute inset-0 z-10 bg-sky-100/45 pointer-events-none"></div>
 
-    <!-- Title Overlay (Compact & Responsive — fits all tablet & phone screens cleanly) -->
-    <div id="overlay-title" class="absolute inset-0 z-20 flex items-center justify-center p-2 sm:p-3 bg-slate-950/60 backdrop-blur-xs overflow-y-auto">
-      <div class="w-full max-w-lg max-h-full overflow-y-auto rounded-2xl sm:rounded-3xl bg-gradient-to-b from-slate-900/95 to-indigo-950/95 border-2 border-amber-400/60 px-4 py-3 sm:px-5 sm:py-3.5 text-center shadow-2xl my-auto">
-        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-400/15 border border-sky-300/45 text-sky-300 text-[10px] sm:text-xs font-bold mb-1">
-          ✨ 2.5D HYBRID • 6 WORLDS • TURN-BASED BOSS
+    <!-- Title Overlay -->
+    <div id="overlay-title" class="absolute inset-0 z-20 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+      <div class="w-full max-w-md rounded-3xl bg-gradient-to-b from-slate-900/95 to-indigo-950/95 border-2 border-amber-400/55 p-6 text-center shadow-2xl">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-400/15 border border-sky-300/45 text-sky-300 text-xs font-bold mb-3">
+          🚀 2.5D FULL 6-WORLD • 18 STAGES
         </div>
-        <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight bg-gradient-to-r from-amber-300 via-orange-400 to-yellow-200 bg-clip-text text-transparent leading-tight mb-1">
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-amber-300 via-orange-400 to-yellow-200 bg-clip-text text-transparent mb-2">
           Fire &amp; Star adventure space
         </h1>
-        <p class="text-slate-300 text-[11px] sm:text-xs leading-snug mb-2">
-          ผจญภัย 2.5D ภาพวาด 6 โลก + สู้บอส Turn-Based RPG พร้อมแถบ Timing Bar และจอย Pro Controller
+        <p class="text-slate-200 text-sm leading-relaxed mb-4">
+          ผจญภัย 2.5D ครบ 6 โลก ธีมละ 3 ด่าน (18 ด่าน + 6 บอส 3D) ถึงโลกอวกาศแรงโน้มถ่วงต่ำ!
         </p>
 
-        <div class="grid grid-cols-2 gap-x-2 gap-y-0.5 text-left text-[10px] sm:text-[11px] bg-slate-950/65 rounded-xl px-2.5 py-1.5 border border-white/10 mb-2">
-          <div><span class="text-amber-300 font-bold">←→ / AD</span> : เดิน</div>
-          <div><span class="text-amber-300 font-bold">Space / W</span> : กระโดด 2 ชั้น</div>
-          <div><span class="text-orange-400 font-bold">Shift / Z</span> : พุ่งไฟ</div>
-          <div><span class="text-yellow-300 font-bold">X / J / E</span> : ดาว / ท่าไม้ตาย</div>
-          <div class="col-span-2 text-center pt-0.5 mt-0.5 border-t border-white/10 text-[10px] text-emerald-300">
-            🎮 <span class="font-bold">Pro Controller</span> : B/A โดด • Y/X ตี • สู้บอสกด ◀▶+A หรือ Y/X/B/L
+        <div class="grid grid-cols-2 gap-2 text-left text-xs bg-slate-950/65 rounded-2xl p-3 border border-white/10 mb-4">
+          <div><span class="text-amber-300 font-bold">← → / A D</span> : เดิน</div>
+          <div><span class="text-amber-300 font-bold">↑ / W / Space</span> : กระโดด (2 ชั้น)</div>
+          <div><span class="text-orange-400 font-bold">Shift / Z</span> : พุ่งไฟ (Dash)</div>
+          <div><span class="text-yellow-300 font-bold">X / J</span> : ขว้างดาว 3D</div>
+          <div class="col-span-2 text-center pt-1 border-t border-white/10">
+            <span class="text-fuchsia-300 font-bold">E / K</span> : ท่าไม้ตาย <span class="text-amber-200 font-bold">Starlight Burst</span>
+          </div>
+          <div class="col-span-2 text-center pt-1 border-t border-white/10 text-[11px] text-emerald-300">
+            🎮 รองรับ <span class="font-bold">Nintendo Pro Controller (Bluetooth)</span> : B/A โดด • Y/X ตี • R/ZR พุ่ง • L/ZL ท่าไม้ตาย
           </div>
         </div>
 
-        <!-- Difficulty Selector -->
-        <div class="mb-2 bg-slate-950/75 border border-white/15 rounded-xl p-1.5">
+        <!-- Difficulty Selector (Easy / Normal / Hard / Unlockable Hardcore) -->
+        <div class="mb-2.5 bg-slate-950/75 border border-white/15 rounded-2xl p-2">
+          <div class="text-[11px] font-bold text-slate-300 mb-1.5 text-center">⚔️ เลือกระดับความยาก</div>
           <div id="diff-selector" class="grid grid-cols-4 gap-1.5">
-            <button type="button" data-diff="EASY" class="game-btn py-1 px-1 rounded-lg border text-[11px] font-extrabold cursor-pointer">🟢 ง่าย</button>
-            <button type="button" data-diff="NORMAL" class="game-btn py-1 px-1 rounded-lg border text-[11px] font-extrabold cursor-pointer">🟡 ปกติ</button>
-            <button type="button" data-diff="HARD" class="game-btn py-1 px-1 rounded-lg border text-[11px] font-extrabold cursor-pointer">🔴 ยาก</button>
-            <button type="button" data-diff="HARDCORE" class="game-btn py-1 px-1 rounded-lg border text-[11px] font-extrabold cursor-pointer">🔒 HC</button>
+            <button type="button" data-diff="EASY" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🟢 ง่าย</button>
+            <button type="button" data-diff="NORMAL" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🟡 ปกติ</button>
+            <button type="button" data-diff="HARD" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🔴 ยาก</button>
+            <button type="button" data-diff="HARDCORE" class="game-btn py-1.5 px-1 rounded-xl border text-[11px] font-extrabold cursor-pointer">🔒 HC</button>
           </div>
-          <div id="diff-desc" class="text-[10px] text-amber-200/90 mt-1 text-center font-semibold leading-tight">3 ชีวิต • พลัง 5 ♥ • ความยากสมดุลมาตรฐาน</div>
+          <div id="diff-desc" class="text-[10px] sm:text-[11px] text-amber-200/90 mt-1.5 text-center font-semibold leading-snug">3 ชีวิต • พลัง 5 ♥ • ความยากสมดุลมาตรฐาน</div>
         </div>
 
-        <button id="btn-start" type="button" class="game-btn w-full py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-400 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-orange-500/30 cursor-pointer mb-2">
+        <button id="btn-start" type="button" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-400 text-slate-950 font-extrabold text-base sm:text-lg shadow-lg shadow-orange-500/30 cursor-pointer mb-2.5">
           🔥 เริ่มผจญภัย 2.5D!
         </button>
-
-        <div class="grid grid-cols-3 gap-1.5 mb-2">
-          <button id="btn-start-stage2" type="button" class="game-btn py-1 px-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-300/40 text-cyan-200 text-[10px] sm:text-[11px] font-bold cursor-pointer">
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btn-start-stage2" type="button" class="game-btn py-1.5 px-1 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-300/40 text-cyan-200 text-[11px] font-bold cursor-pointer">
             🌊 โลก 2: น้ำ
           </button>
-          <button id="btn-start-stage3" type="button" class="game-btn py-1 px-1 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-orange-400/45 text-orange-200 text-[10px] sm:text-[11px] font-bold cursor-pointer">
+          <button id="btn-start-stage3" type="button" class="game-btn py-1.5 px-1 rounded-xl bg-red-500/20 hover:bg-red-500/35 border border-orange-400/45 text-orange-200 text-[11px] font-bold cursor-pointer">
             🌋 โลก 3: ไฟ
           </button>
-          <button id="btn-start-stage4" type="button" class="game-btn py-1 px-1 rounded-lg bg-yellow-400/20 hover:bg-yellow-400/35 border border-yellow-300/50 text-yellow-200 text-[10px] sm:text-[11px] font-bold cursor-pointer">
+          <button id="btn-start-stage4" type="button" class="game-btn py-1.5 px-1 rounded-xl bg-yellow-400/20 hover:bg-yellow-400/35 border border-yellow-300/50 text-yellow-200 text-[11px] font-bold cursor-pointer">
             ⚡ โลก 4: สายฟ้า
           </button>
-          <button id="btn-start-stage5" type="button" class="game-btn py-1 px-1 rounded-lg bg-sky-400/20 hover:bg-sky-400/35 border border-sky-200/60 text-sky-100 text-[10px] sm:text-[11px] font-bold cursor-pointer">
+          <button id="btn-start-stage5" type="button" class="game-btn py-1.5 px-1 rounded-xl bg-sky-400/20 hover:bg-sky-400/35 border border-sky-200/60 text-sky-100 text-[11px] font-bold cursor-pointer">
             ❄️ โลก 5: น้ำแข็ง
           </button>
-          <button id="btn-start-stage6" type="button" class="game-btn py-1 px-1 rounded-lg bg-fuchsia-500/25 hover:bg-fuchsia-500/40 border border-fuchsia-300/60 text-fuchsia-200 text-[10px] sm:text-[11px] font-bold cursor-pointer">
+          <button id="btn-start-stage6" type="button" class="game-btn py-1.5 px-1 rounded-xl bg-fuchsia-500/25 hover:bg-fuchsia-500/40 border border-fuchsia-300/60 text-fuchsia-200 text-[11px] font-bold cursor-pointer">
             🚀 โลก 6: อวกาศ
           </button>
-          <button id="btn-start-boss" type="button" class="game-btn py-1 px-1 rounded-lg bg-purple-500/25 hover:bg-purple-500/40 border border-purple-300/50 text-purple-200 text-[10px] sm:text-[11px] font-bold cursor-pointer">
+          <button id="btn-start-boss" type="button" class="game-btn py-1.5 px-1 rounded-xl bg-purple-500/25 hover:bg-purple-500/40 border border-purple-300/50 text-purple-200 text-[11px] font-bold cursor-pointer">
             🌌 บอสอวกาศ
           </button>
         </div>
-
-        <div class="grid grid-cols-2 gap-1.5 mb-1.5">
-          <button id="btn-open-shop" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-gradient-to-r from-amber-500/25 to-yellow-500/25 hover:from-amber-500/40 hover:to-yellow-500/40 border border-amber-300/55 text-amber-200 text-xs font-extrabold cursor-pointer">
+        <div class="grid grid-cols-2 gap-2 mt-2.5">
+          <button id="btn-open-shop" type="button" class="game-btn py-2.5 px-2 rounded-xl bg-gradient-to-r from-amber-500/25 to-yellow-500/25 hover:from-amber-500/40 hover:to-yellow-500/40 border border-amber-300/55 text-amber-200 text-xs font-extrabold cursor-pointer">
             🛒 ร้านค้า (<span id="title-wallet">0</span>★)
           </button>
-          <button id="btn-watch-trailer" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer">
+          <button id="btn-watch-trailer" type="button" class="game-btn py-2.5 px-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/90 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer">
             🎬 ดู Trailer
-          </button>
-        </div>
-        <div class="grid grid-cols-2 gap-1.5">
-          <button id="btn-perf-mode" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/55 text-emerald-200 text-[11px] font-extrabold cursor-pointer">
-            ⚡ โหมดภาพ: ลื่นมาก (High FPS)
-          </button>
-          <button id="btn-reset-save" type="button" class="game-btn py-1.5 px-2 rounded-xl bg-rose-950/75 hover:bg-rose-900/90 border border-rose-400/55 text-rose-200 text-[11px] font-extrabold cursor-pointer">
-            🗑️ รีเซ็ตเกม (ล้างดาว/สกิล)
           </button>
         </div>
       </div>
     </div>
+
 
     <!-- Character Shop Modal -->
     <div id="overlay-shop" class="hidden absolute inset-0 z-30 flex items-center justify-center p-3 sm:p-4 bg-slate-950/82 backdrop-blur-md">
@@ -438,11 +371,7 @@
             </button>
           </div>
         </div>
-        <div class="flex gap-2 px-4 pt-2.5 pb-2 border-b border-white/10 bg-slate-950/40 shrink-0">
-          <button id="shop-tab-upgrades" type="button" class="game-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all cursor-pointer bg-amber-400/20 border-amber-300 text-amber-200">⚡ อัปเกรดสกิล</button>
-          <button id="shop-tab-chars" type="button" class="game-btn flex-1 py-2 rounded-xl text-xs sm:text-sm font-extrabold border transition-all cursor-pointer bg-slate-900/70 border-white/15 text-slate-300">🧙 ตัวละคร</button>
-        </div>
-        <div id="shop-lock-banner" class="hidden px-4 py-2 bg-rose-950/90 border-b border-rose-400/50 text-rose-200 text-xs font-bold text-center shrink-0">🔒 จบเกมครั้งแรก (พิชิตบอสใหญ่โลก 6) เพื่อปลดล็อกการซื้อตัวละคร (อัปเกรดสกิลซื้อได้ทันที!)</div>
+        <div id="shop-lock-banner" class="hidden px-4 py-2 bg-rose-950/90 border-b border-rose-400/50 text-rose-200 text-xs font-bold text-center shrink-0">🔒 จบเกมครั้งแรก (พิชิตบอสใหญ่โลก 6) เพื่อปลดล็อกการซื้อตัวละครในร้านค้า!</div>
         <div id="shop-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3 sm:p-4 overflow-y-auto"></div>
       </div>
     </div>
@@ -456,9 +385,6 @@
         <p id="gameover-cp-note" class="text-emerald-300 text-xs font-bold mb-4">🚩 พร้อมเกิดใหม่ที่จุดเซฟ (ไม่ต้องเริ่มด่าน 1 ใหม่)</p>
         <button id="btn-retry" type="button" class="game-btn w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 font-extrabold text-base cursor-pointer shadow-lg shadow-emerald-500/25 mb-2">
           🚩 เกิดใหม่ที่จุดเซฟ
-        </button>
-        <button id="btn-gameover-menu" type="button" class="game-btn w-full py-2.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:brightness-110 border border-indigo-300/60 text-white font-extrabold text-sm cursor-pointer shadow-lg mb-2">
-          🏠 กลับหน้าเมนูหลัก
         </button>
         <button id="btn-retry-stage1" type="button" class="game-btn w-full py-2 rounded-xl bg-slate-800/85 hover:bg-slate-700 border border-white/15 text-slate-300 text-xs font-bold cursor-pointer">
           ↻ เริ่มใหม่ตั้งแต่ด่าน 1
@@ -478,18 +404,23 @@
       </div>
       <div class="pointer-events-auto flex flex-col items-center gap-2.5 bg-slate-950/80 border border-amber-400/50 rounded-2xl px-6 py-4 shadow-2xl backdrop-blur-sm">
         <div class="text-sm sm:text-base font-bold text-amber-200">
-          🏆 พิชิตครบทั้ง 6 โลก 2.5D! คะแนนรวม <span id="victory-score" class="text-yellow-300">0</span> ★
+          🏆 พิชิตครบทั้ง 6 โลก 3D! คะแนนรวม <span id="victory-score" class="text-yellow-300">0</span> ★
         </div>
         <div id="victory-unlock-note" class="hidden text-xs sm:text-sm font-extrabold text-emerald-200 bg-emerald-950/80 border border-emerald-400/60 rounded-xl px-3.5 py-2 text-center shadow-lg"></div>
-        <button id="btn-play-again" type="button" class="game-btn px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 text-slate-950 font-extrabold text-sm sm:text-base cursor-pointer">
-          🔥 เล่นผจญภัยอีกรอบ
-        </button>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button id="btn-watch-ending" type="button" class="game-btn px-4 py-2.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-amber-300/50 text-amber-200 font-bold text-sm sm:text-base cursor-pointer">
+            🎬 ดูฉากจบอีกครั้ง
+          </button>
+          <button id="btn-play-again" type="button" class="game-btn px-6 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 text-slate-950 font-extrabold text-sm sm:text-base cursor-pointer">
+            🔥 เล่นผจญภัยอีกรอบ
+          </button>
+        </div>
       </div>
     </div>
   </main>
 
-  <!-- Adaptive Ergonomic Controls -->
-  <footer id="platform-controls" class="safe-controls flex items-center justify-between gap-2 pt-2 bg-slate-950/95 border-t border-white/15 shrink-0 z-20">
+  <!-- Adaptive Ergonomic Controls (Portrait Mobile 2x2 • Landscape Slim • Tablet/Desktop Wide) -->
+  <footer class="safe-controls flex items-center justify-between gap-2 pt-2 bg-slate-950/95 border-t border-white/15 shrink-0 z-20">
     <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
       <button id="ctrl-left" type="button" class="game-btn dpad-btn rounded-2xl bg-slate-800/95 hover:bg-slate-700 border-2 border-slate-500/50 text-2xl font-black text-white flex flex-col items-center justify-center shadow-lg cursor-pointer" aria-label="เดินซ้าย">
         <span class="leading-none">◀</span>
@@ -502,7 +433,7 @@
     </div>
 
     <div class="hidden lg:flex flex-col items-center text-[11px] text-slate-400 leading-tight px-2">
-      <span id="bgm-indicator" class="text-amber-300/90 font-semibold">🎵 ดนตรี: ทุ่งเห็ดแฟนตาซี 2.5D</span>
+      <span id="bgm-indicator" class="text-amber-300/90 font-semibold">🎵 ดนตรี: ทุ่งเห็ดแฟนตาซี 3D</span>
       <span>กดค้าง Space เพื่อโดดสูง • ปล่อยเร็วเพื่อโดดเตี้ย</span>
     </div>
 
@@ -526,68 +457,9 @@
     </div>
   </footer>
 
-  <!-- Turn-Based RPG Boss Command Bar (Touch + Keyboard + Nintendo Pro Controller) -->
-  <footer id="rpg-controls" class="hidden safe-controls flex flex-col gap-1.5 pt-1.5 bg-slate-950/95 border-t-2 border-amber-400/50 shrink-0 z-20">
-    <!-- 6-Element Summon Gauge Strip -->
-    <div id="rpg-summon-strip" class="w-full max-w-3xl mx-auto flex flex-wrap items-center gap-1.5 px-2 py-1.5 rounded-2xl bg-slate-900/90 border border-indigo-400/40">
-      <div class="flex items-center gap-1.5 min-w-[128px] flex-1">
-        <span class="text-[11px] font-extrabold text-amber-300 whitespace-nowrap">🐉 มนต์อสูร</span>
-        <div class="flex-1 h-2.5 rounded-full bg-slate-800 border border-white/15 overflow-hidden">
-          <div id="rpg-summon-bar-fill" class="h-full bg-gradient-to-r from-amber-400 via-fuchsia-400 to-cyan-300 transition-all duration-300" style="width:0%"></div>
-        </div>
-        <span id="rpg-summon-pct" class="text-[10px] font-black text-amber-200 w-8 text-right">0%</span>
-      </div>
-      <div id="rpg-summon-elements" class="flex items-center gap-1 flex-wrap">
-        <button type="button" data-summon-el="nature" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 1: กวางเทพพงไพร">🔒🌿ป่า</button>
-        <button type="button" data-summon-el="water" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 2: มังกรสมุทรลิเวียธาน">🔒🌊น้ำ</button>
-        <button type="button" data-summon-el="fire" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 3: ฟีนิกซ์สุริยัน">🔒🔥ไฟ</button>
-        <button type="button" data-summon-el="thunder" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 4: หมาป่าสายฟ้าไรจู">🔒⚡ฟ้า</button>
-        <button type="button" data-summon-el="ice" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 5: กริฟฟินน้ำแข็ง">🔒❄️แข็ง</button>
-        <button type="button" data-summon-el="cosmos" class="game-btn px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold border border-white/15 bg-slate-800/80 text-slate-400 cursor-pointer" title="ชนะบอสโลก 6: มังกรจักรวาลบาฮามุท">🔒🌌ดาว</button>
-      </div>
-      <button id="rpg-btn-summon" type="button" disabled class="game-btn px-2.5 py-1 rounded-xl text-[11px] font-black border border-white/15 bg-slate-800 text-slate-400 cursor-pointer whitespace-nowrap flex items-center gap-1">
-        <span class="joy-pill" style="width:16px;height:16px;font-size:9px;">R</span>
-        <span id="rpg-summon-btn-txt">🐉 อัญเชิญ</span>
-      </button>
-    </div>
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 w-full max-w-3xl mx-auto">
-      <button id="rpg-btn-attack" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-orange-400 to-rose-500 border-2 border-orange-200/80 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
-        <div class="flex items-center gap-1.5">
-          <span class="joy-pill">Y</span>
-          <span class="text-sm sm:text-base leading-tight">⚔️ โจมตี</span>
-        </div>
-        <span class="text-[10px] font-bold opacity-85 mt-0.5">ฟรี • +18★ เกจ</span>
-      </button>
-      <button id="rpg-btn-skill" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-sky-300 to-indigo-500 border-2 border-sky-200/80 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
-        <div class="flex items-center gap-1.5">
-          <span class="joy-pill">X</span>
-          <span id="rpg-skill-name" class="text-sm sm:text-base leading-tight">🔥 Flame Slash</span>
-        </div>
-        <span id="rpg-skill-cost" class="text-[10px] font-bold opacity-85 mt-0.5">ใช้ 30★ • เผาไหม้</span>
-      </button>
-      <button id="rpg-btn-guard" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-emerald-300 to-teal-500 border-2 border-emerald-100/80 text-slate-950 font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
-        <div class="flex items-center gap-1.5">
-          <span class="joy-pill">B</span>
-          <span class="text-sm sm:text-base leading-tight">🛡️ ป้องกัน</span>
-        </div>
-        <span class="text-[10px] font-bold opacity-85 mt-0.5">ลดดาเมจ • +25★</span>
-      </button>
-      <button id="rpg-btn-burst" type="button" class="game-btn rpg-cmd-btn relative py-2.5 px-2.5 rounded-2xl bg-gradient-to-b from-fuchsia-400 to-purple-600 border-2 border-fuchsia-200/80 text-white font-extrabold flex flex-col items-center justify-center shadow-lg cursor-pointer transition-all">
-        <div class="flex items-center gap-1.5">
-          <span class="joy-pill">L</span>
-          <span id="rpg-burst-name" class="text-sm sm:text-base leading-tight">💚 ฟื้นพลัง</span>
-        </div>
-        <span id="rpg-burst-cost" class="text-[10px] font-bold opacity-90 mt-0.5">ใช้ 40★ • +2 ♥</span>
-      </button>
-    </div>
-    <div id="rpg-joy-hint" class="text-center text-[10px] sm:text-[11px] text-slate-300/90 font-semibold">
-      🎮 จอย: ◀▶ เลือก + <span class="text-amber-300 font-bold">A</span> ยืนยัน • กดลัด <span class="text-amber-300 font-bold">Y</span> ตี / <span class="text-sky-300 font-bold">X</span> สกิล / <span class="text-emerald-300 font-bold">B</span> กัน / <span class="text-fuchsia-300 font-bold">L</span> ไม้ตาย / <span class="text-cyan-300 font-bold">R</span> อัญเชิญมนต์อสูร
-    </div>
-  </footer>
-
-  <!-- Modular 4-File Architecture (2.5D Hybrid Upgraded) -->
-  <script src="./game-assets.js?v=rpg11"></script>
-  <script src="./game-worlds.js?v=rpg11"></script>
-  <script src="./game-core.js?v=rpg11"></script>
+  <!-- Modular 4-File Architecture -->
+  <script src="./game-assets.js"></script>
+  <script src="./game-worlds.js"></script>
+  <script src="./game-core.js"></script>
 </body>
 </html>
