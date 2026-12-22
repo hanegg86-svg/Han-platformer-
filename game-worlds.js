@@ -2742,7 +2742,7 @@ function updateBossAI(dt) {
 const RPG_HERO_SKILLS = {
   fire:   { name: '🔥 Flame Slash',  cost: 30, desc: 'ใช้ 30★ • ดาเมจไฟ+เผา',   baseDmg: 5, effect: 'burn',  col: 0xf97316 },
   leafy:  { name: '🌿 Nature Bloom', cost: 30, desc: 'ใช้ 30★ • ตี+ฮีล 2♥',     baseDmg: 4, effect: 'heal',  col: 0x22c55e },
-  needle: { name: '⚡ Piercing Dash',cost: 30, desc: 'ใช้ 30★ • เจาะเกราะ/คริ', baseDmg: 6, effect: 'pierce',col: 0x38bdf8 },
+  needle: { name: '🧊 Glacial Spear',cost: 30, desc: 'ใช้ 30★ • เจาะเกราะ+หยุดชาร์จ', baseDmg: 6, effect: 'ice_pierce', col: 0x38bdf8 },
   bomby:  { name: '💣 Mega Blast',   cost: 30, desc: 'ใช้ 30★ • ตีหนัก+สตั๊น',   baseDmg: 6, effect: 'stun',  col: 0xfacc15 }
 };
 
@@ -3430,8 +3430,8 @@ function applyHeroAttackImpact() {
   }
 
   let dmg = Math.max(1, Math.round(base * mult));
-  // Fire melts Ice shield / Needle pierces Water shield
-  const pierced = (RPG.pendingAction === 'skill' && sk.effect === 'pierce') || RPG.pendingAction === 'burst' || res === 'perfect';
+  // Fire melts Ice shield / Needle & Iceing pierce shields
+  const pierced = (RPG.pendingAction === 'skill' && (sk.effect === 'pierce' || sk.effect === 'ice_pierce')) || RPG.pendingAction === 'burst' || res === 'perfect';
   if (RPG.bossShield && !pierced) {
     dmg = Math.max(1, Math.round(dmg * 0.5));
     spawnRpgPopup(boss.theme === 'STONE' ? '🪨 เกราะศิลาลดดาเมจ!' : '💧 เกราะน้ำลดดาเมจ!', 'boss', boss.theme === 'STONE' ? 'text-emerald-300' : 'text-cyan-300');
@@ -3450,10 +3450,10 @@ function applyHeroAttackImpact() {
       player.hp = Math.min(player.maxHp, player.hp + 2);
       RPG.playerPoison = 0;
       spawnRpgPopup('💚 +2 HP!', 'hero', 'text-emerald-300');
-    } else if (sk.effect === 'stun' && (res === 'perfect' || RPG.bossCharging)) {
+    } else if ((sk.effect === 'stun' || sk.effect === 'ice_pierce') && (res === 'perfect' || RPG.bossCharging)) {
       RPG.bossStunned = true;
       RPG.bossCharging = false;
-      spawnRpgPopup('💫 บอสติดสตั๊น!', 'boss', 'text-yellow-300');
+      spawnRpgPopup(sk.effect === 'ice_pierce' ? '❄️ แช่แข็งหยุดชาร์จ!' : '💫 บอสติดสตั๊น!', 'boss', sk.effect === 'ice_pierce' ? 'text-sky-200' : 'text-yellow-300');
     }
   }
   if (RPG.pendingAction === 'burst' && RPG.bossCharging) {

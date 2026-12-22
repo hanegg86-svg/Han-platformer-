@@ -206,7 +206,11 @@ function triggerFinale() {
   const unlockMsgs = [];
   if (!shopData.shopUnlocked) {
     shopData.shopUnlocked = true;
-    unlockMsgs.push('🛒 ปลดล็อกร้านค้าซื้อตัวละคร (Leafy, Needle, Bomby) แล้ว!');
+    unlockMsgs.push('🛒 ปลดล็อกร้านค้าซื้อตัวละคร (Leafy, Bomby) แล้ว!');
+  }
+  if ((STATE.difficulty === 'NORMAL' || STATE.difficulty === 'HARD' || STATE.difficulty === 'HARDCORE') && !shopData.iceingUnlocked) {
+    shopData.iceingUnlocked = true;
+    unlockMsgs.push('🧊🛡️ ปลดล็อกตัวละคร "Icing Knight" ในร้านค้าแล้ว! (ซื้อได้)');
   }
   if ((STATE.difficulty === 'HARD' || STATE.difficulty === 'HARDCORE') && !shopData.hardcoreUnlocked) {
     shopData.hardcoreUnlocked = true;
@@ -381,13 +385,13 @@ function doStarThrow() {
       });
     });
   } else if (ch.id === 'needle') {
-    const mesh = createNeedleProjectileMesh(player.facing, 1.0);
-    mesh.position.set(player.x + player.facing * 0.9, player.y + 0.88, 0);
+    const mesh = createIceSpearProjectileMesh(player.facing, 1.05);
+    mesh.position.set(player.x + player.facing * 0.95, player.y + 0.88, 0);
     worldGroup.add(mesh);
     projectiles.push({
-      kind: 'needle', x: mesh.position.x, y: mesh.position.y,
+      kind: 'icespear', x: mesh.position.x, y: mesh.position.y,
       vx: player.facing * 26.5, vy: 0,
-      r: 0.42, dmg: ch.dmg, life: 0.95,
+      r: 0.45, dmg: ch.dmg, life: 1.0,
       superStar: false, pierce: true, hitIds: new Set(), mesh
     });
   } else {
@@ -512,13 +516,13 @@ function doStarlightBurst() {
     }
   } else if (ch.id === 'needle') {
     for (let i = -2; i <= 2; i++) {
-      const mesh = createNeedleProjectileMesh(player.facing, 1.35);
-      mesh.position.set(player.x + player.facing * 0.6, player.y + 0.9 + i * 0.25, 0);
+      const mesh = createIceSpearProjectileMesh(player.facing, 1.35);
+      mesh.position.set(player.x + player.facing * 0.65, player.y + 0.9 + i * 0.26, 0);
       worldGroup.add(mesh);
       projectiles.push({
-        kind: 'needle', x: mesh.position.x, y: mesh.position.y,
-        vx: player.facing * 30.0, vy: i * 1.1,
-        r: 0.6, dmg: 3.5, life: 1.2,
+        kind: 'icespear', x: mesh.position.x, y: mesh.position.y,
+        vx: player.facing * 30.0, vy: i * 1.15,
+        r: 0.62, dmg: 3.5, life: 1.25,
         superStar: true, pierce: true, hitIds: new Set(), mesh
       });
     }
@@ -1210,7 +1214,7 @@ function update(dt) {
       pr.y += (pr.vy + Math.sin(STATE.time * 16 + (pr.wavePhase || 0)) * 2.8) * dt;
       pr.mesh.rotation.z -= dt * 18;
       pr.mesh.rotation.x += dt * 10;
-    } else if (pr.kind === 'needle') {
+    } else if (pr.kind === 'needle' || pr.kind === 'icespear') {
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
     } else {
@@ -1227,7 +1231,9 @@ function update(dt) {
             ? [0x00ff66, 0xbef264, 0xffffff]
             : (pr.kind === 'needle'
                 ? [0x00e5ff, 0xffffff, 0xff2a5f]
-                : [0xfde047, 0xff6b00, 0xffffff]));
+                : (pr.kind === 'icespear'
+                    ? [0xe0f2fe, 0x38bdf8, 0x0284c7]
+                    : [0xfde047, 0xff6b00, 0xffffff])));
       spawnParticles3D(pr.x, pr.y, 1, tCols, 0.4, 2.2, 0.24);
     }
 
@@ -1249,7 +1255,7 @@ function update(dt) {
             break;
           }
           e.hp -= pr.dmg; AudioFX.hit();
-          spawnParticles3D(pr.x, pr.y, 8, pr.kind === 'leaf' ? [0x4ade80, 0xbef264] : (pr.kind === 'needle' ? [0xe2e8f0, 0x38bdf8] : [0xfde047, 0xa855f7]), 2, 6, 0.4);
+          spawnParticles3D(pr.x, pr.y, 8, pr.kind === 'leaf' ? [0x4ade80, 0xbef264] : ((pr.kind === 'needle' || pr.kind === 'icespear') ? [0xe0f2fe, 0x38bdf8] : [0xfde047, 0xa855f7]), 2, 6, 0.4);
           if (e.kind === 'shell_turtle' && e.hp > 0 && e.aiState !== 'SHELL_SPIN') {
             e.aiState = 'SHELL_SPIN';
             e.vx = (pr.vx >= 0 ? 1 : -1) * 9.5;

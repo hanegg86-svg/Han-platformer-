@@ -299,10 +299,13 @@ function renderShop() {
     );
 
     let btnHtml = '';
+    const needsNormalWin = ch.unlockReq === 'NORMAL' && !shopData.iceingUnlocked;
     if (isSelected) {
       btnHtml = '<button type="button" disabled class="w-full py-2 rounded-xl bg-emerald-500/25 border border-emerald-400/60 text-emerald-200 text-xs font-extrabold">✓ กำลังใช้งาน</button>';
     } else if (isOwned) {
       btnHtml = '<button type="button" data-shop-action="equip" data-char="' + cid + '" class="game-btn w-full py-2 rounded-xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-300/60 text-sky-100 text-xs font-extrabold cursor-pointer">เลือกใช้ตัวละครนี้</button>';
+    } else if (needsNormalWin) {
+      btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-cyan-950/75 border border-cyan-400/45 text-cyan-200 text-[11px] font-bold cursor-not-allowed">🔒 ชนะโหมด Normal ขึ้นไป (' + ch.price.toLocaleString() + ' ★)</button>';
     } else if (!shopData.shopUnlocked) {
       btnHtml = '<button type="button" data-shop-action="buy" data-char="' + cid + '" class="w-full py-2 rounded-xl bg-rose-950/70 border border-rose-400/40 text-rose-200 text-[11px] font-bold cursor-not-allowed">🔒 จบเกมครั้งแรกเพื่อปลดล็อก (' + ch.price.toLocaleString() + ' ★)</button>';
     } else if (canAfford) {
@@ -387,6 +390,11 @@ shopGrid.addEventListener('click', (e) => {
   if (!ch) return;
 
   if (action === 'buy') {
+    if (ch.unlockReq === 'NORMAL' && !shopData.iceingUnlocked) {
+      AudioFX.hurt();
+      showTip('🔒 ต้องเล่นชนะโหมด Normal ขึ้นไปก่อนจึงจะซื้อ ' + ch.name + ' ได้!', 2.6);
+      return;
+    }
     if (!shopData.shopUnlocked) {
       AudioFX.hurt();
       showTip('🔒 ต้องจบเกมครั้งแรก (พิชิตบอสใหญ่โลก 6) ก่อนจึงจะซื้อตัวละครได้!', 2.6);
@@ -885,7 +893,7 @@ const HeroTrail3D = (() => {
   const PALETTES = {
     fire:   [new THREE.Color(0xfff59d), new THREE.Color(0xff7a12), new THREE.Color(0xd92600)],
     leafy:  [new THREE.Color(0xeaffb0), new THREE.Color(0x4ade80), new THREE.Color(0x15803d)],
-    needle: [new THREE.Color(0xe0f2fe), new THREE.Color(0x38bdf8), new THREE.Color(0xf43f5e)],
+    needle: [new THREE.Color(0xe0f2fe), new THREE.Color(0x38bdf8), new THREE.Color(0x0284c7)],
     bomby:  [new THREE.Color(0xfef08a), new THREE.Color(0xf97316), new THREE.Color(0xb91c1c)]
   };
 
@@ -1777,12 +1785,12 @@ const CHARACTERS = {
   },
   needle: {
     id: 'needle',
-    name: 'Needle',
+    name: 'Icing Knight',
     price: 5500,
-    emoji: '📍',
-    attackLabel: '📍 พุ่งเข็ม',
-    attackTitle: 'พุ่งเข็มเงิน (แรง + ทะลุศัตรู)',
-    desc: 'วิ่งเร็วที่สุด ยิงเข็มเงินความเร็วสูงทะลุศัตรูได้',
+    emoji: '🧊',
+    attackLabel: '🧊 หอกน้ำแข็ง',
+    attackTitle: 'พุ่งหอกน้ำแข็ง (แรง + ทะลุศัตรู)',
+    desc: 'อัศวินโล่คริสตัล วิ่งเร็วที่สุด พุ่งหอกน้ำแข็งทะลุศัตรูและเกราะบอสได้! (ปลดล็อกเมื่อชนะโหมด Normal ขึ้นไป)',
     dmg: 2.0,
     cooldown: 0.40,
     moveSpeed: 11.9,
@@ -1792,8 +1800,9 @@ const CHARACTERS = {
     statAtk: 78,
     statRate: 62,
     statSpd: 96,
-    accent: '#ef4444',
-    avatarSvg: '<svg viewBox="0 0 64 64" class="w-12 h-12"><polygon points="32,4 37,22 27,22" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.5"/><path d="M14 22 L50 22 L43 32 L43 44 L50 54 L14 54 L21 44 L21 32 Z" fill="#ef4444" stroke="#b91c1c" stroke-width="2"/><ellipse cx="27" cy="35" rx="2.3" ry="3.8" fill="#0f172a"/><ellipse cx="37" cy="35" rx="2.3" ry="3.8" fill="#0f172a"/><path d="M24 42 Q32 50 40 42 Z" fill="#7f1d1d" stroke="#0f172a" stroke-width="2"/></svg>'
+    accent: '#38bdf8',
+    unlockReq: 'NORMAL',
+    avatarSvg: '<svg viewBox="0 0 64 64" class="w-12 h-12"><polygon points="22,22 18,8 30,18" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/><polygon points="27,19 29,6 37,19" fill="#7dd3fc" stroke="#0284c7" stroke-width="1.5"/><circle cx="29" cy="36" r="17" fill="#cbd5e1" stroke="#334155" stroke-width="2.2"/><path d="M12 38 Q29 49 46 37 L44 43 Q29 54 12 43 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.5"/><path d="M13 38 L4 34 L7 40 L2 44 L13 43 Z" fill="#ef4444"/><ellipse cx="25" cy="33" rx="2.4" ry="3.2" fill="#0f172a"/><ellipse cx="35" cy="33" rx="2.4" ry="3.2" fill="#0f172a"/><circle cx="24" cy="32" r="0.9" fill="#fff"/><circle cx="34" cy="32" r="0.9" fill="#fff"/><path d="M26 39 Q30 37 34 39" stroke="#0f172a" stroke-width="2" fill="none" stroke-linecap="round"/><polygon points="49,17 59,28 56,49 49,56 42,49 39,28" fill="#7dd3fc" stroke="#0284c7" stroke-width="2"/><polygon points="49,21 55,29 53,46 49,51 45,46 43,29" fill="#e0f2fe" opacity="0.7"/></svg>'
   },
   bomby: {
     id: 'bomby',
@@ -1835,7 +1844,7 @@ const SKILL_UPGRADES = [
 const SHOP_STORAGE_KEY = 'fire_star_shop_v1';
 let shopData = {
   coins: 0, owned: ['fire'], selected: 'fire',
-  shopUnlocked: false, hardcoreUnlocked: false, selectedDiff: 'NORMAL',
+  shopUnlocked: false, iceingUnlocked: false, hardcoreUnlocked: false, selectedDiff: 'NORMAL',
   upgrades: { atk: 0, skill: 0, hp: 0, summon: 0, guard: 0 },
   summons: { nature: 0, water: 0, fire: 0, thunder: 0, ice: 0, cosmos: 0 },
   perfMode: 'HIGH_FPS'
@@ -1847,6 +1856,7 @@ try {
     shopData.owned = Array.isArray(saved.owned) ? Array.from(new Set(['fire', ...saved.owned])) : ['fire'];
     shopData.selected = CHARACTERS[saved.selected] && shopData.owned.includes(saved.selected) ? saved.selected : 'fire';
     shopData.shopUnlocked = Boolean(saved.shopUnlocked);
+    shopData.iceingUnlocked = Boolean(saved.iceingUnlocked);
     shopData.hardcoreUnlocked = Boolean(saved.hardcoreUnlocked);
     if (saved.selectedDiff && DIFFICULTIES[saved.selectedDiff]) {
       shopData.selectedDiff = (saved.selectedDiff === 'HARDCORE' && !shopData.hardcoreUnlocked) ? 'NORMAL' : saved.selectedDiff;
@@ -1877,6 +1887,7 @@ function resetAllGameProgress() {
   shopData.owned = ['fire'];
   shopData.selected = 'fire';
   shopData.shopUnlocked = false;
+  shopData.iceingUnlocked = false;
   shopData.hardcoreUnlocked = false;
   shopData.selectedDiff = 'NORMAL';
   shopData.upgrades = { atk: 0, skill: 0, hp: 0, summon: 0, guard: 0 };
@@ -2481,6 +2492,34 @@ function createNeedleProjectileMesh(facing = 1, scale = 1) {
   sonicRing.rotation.y = Math.PI / 2;
   sonicRing.position.x = -facing * 0.12 * scale;
   g.add(needle, tail, sonicRing);
+  return g;
+}
+
+function createIceSpearProjectileMesh(facing = 1, scale = 1) {
+  const g = new THREE.Group();
+  const tip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.18 * scale, 0.95 * scale, 6),
+    new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0x38bdf8, emissiveIntensity: 1.15, roughness: 0.08, metalness: 0.65 })
+  );
+  tip.rotation.z = facing >= 0 ? -Math.PI / 2 : Math.PI / 2;
+  tip.position.x = facing * 0.34 * scale;
+  addOutlineMesh(tip, 1.14, 0x0c4a6e);
+
+  const shaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.065 * scale, 0.08 * scale, 0.95 * scale, 6),
+    new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x0284c7, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.55 })
+  );
+  shaft.rotation.z = Math.PI / 2;
+  shaft.position.x = -facing * 0.25 * scale;
+
+  const frostRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.28 * scale, 0.045 * scale, 6, 16),
+    new THREE.MeshBasicMaterial({ color: 0xbaf3ff, transparent: true, opacity: 0.9 })
+  );
+  frostRing.rotation.y = Math.PI / 2;
+  frostRing.position.x = facing * 0.02 * scale;
+
+  g.add(tip, shaft, frostRing);
   return g;
 }
 
