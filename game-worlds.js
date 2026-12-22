@@ -224,6 +224,15 @@ function addPlatform3D(x, y, w, h, kind) {
   } else if (kind === 'space-platform') {
     const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), new THREE.MeshStandardMaterial({ map: texSpace, emissive: 0xc084fc, emissiveIntensity: 0.4, roughness: 0.18, metalness: 0.45 }));
     box.position.set(x + w / 2, y - h / 2, 0); box.castShadow = true; box.receiveShadow = true; g.add(box);
+  } else if (kind === 'stone-ground') {
+    const deep = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.5, depth), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9, metalness: 0.08 }));
+    deep.position.set(x + w / 2, y - h / 2 - 0.25, 0); deep.receiveShadow = true;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.52, depth + 0.12), new THREE.MeshStandardMaterial({ map: texStone, emissive: 0x064e3b, emissiveIntensity: 0.18, roughness: 0.8, metalness: 0.1 }));
+    top.position.set(x + w / 2, y - 0.26, 0); top.receiveShadow = true;
+    g.add(deep, top);
+  } else if (kind === 'stone-platform') {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), new THREE.MeshStandardMaterial({ map: texStone, emissive: 0x065f46, emissiveIntensity: 0.18, roughness: 0.8, metalness: 0.1 }));
+    box.position.set(x + w / 2, y - h / 2, 0); box.castShadow = true; box.receiveShadow = true; g.add(box);
   }
   worldGroup.add(g);
   platforms.push({ x, y, w, h, kind });
@@ -1829,13 +1838,14 @@ function setupBossStage(theme = 'MUSHROOM') {
     FIRE:     { ground: 'obsidian-ground', plat: 'magma-bridge', hp: 54, worldNum: 3, border: 'border-orange-400/80', title: '🌋 MAGMA TITAN BOSS 3D', hud: 'บอสโลก 3: ยักษ์ภูเขาไฟ', tip: 'บอสโลกไฟ 3D! ระวังท่าชาร์จดาเมจหนัก อัญเชิญมังกรน้ำหรือน้ำแข็งโต้กลับ!' },
     THUNDER:  { ground: 'storm-ground', plat: 'volt-platform', hp: 62, worldNum: 4, border: 'border-yellow-300/85', title: '⚡ THUNDER EMPEROR BOSS 3D', hud: 'บอสโลก 4: จักรพรรดิสายฟ้า', tip: 'บอสโลกสายฟ้า 3D! แถบป้องกันวิ่งเร็วเป็นพิเศษ ตั้งสติแล้วสวนกลับ!' },
     ICE:      { ground: 'ice-ground', plat: 'ice-platform', hp: 72, worldNum: 5, border: 'border-sky-200/90', title: '❄️ FROST EMPEROR BOSS 3D', hud: 'บอสโลก 5: จักรพรรดิน้ำแข็ง', tip: 'บอสโลกน้ำแข็ง 3D! ใช้ฟีนิกซ์สุริยันเผาทำลายพายุหิมะ!' },
-    SPACE:    { ground: 'space-ground', plat: 'space-platform', hp: 86, worldNum: 6, border: 'border-fuchsia-300/90', title: '🌌 COSMIC OVERLORD BOSS 3D', hud: 'บอสใหญ่โลก 6: จักรพรรดิอวกาศ', tip: 'บอสใหญ่จักรพรรดิอวกาศ 3D! ศึกชี้ชะตา ปลดปล่อยพลังมนต์อสูรให้เต็มพิกัด!' }
+    SPACE:    { ground: 'space-ground', plat: 'space-platform', hp: 86, worldNum: 6, border: 'border-fuchsia-300/90', title: '🌌 COSMIC OVERLORD BOSS 3D', hud: 'บอสใหญ่โลก 6: จักรพรรดิอวกาศ', tip: 'บอสใหญ่จักรพรรดิอวกาศ 3D! ศึกชี้ชะตา ปลดปล่อยพลังมนต์อสูรให้เต็มพิกัด!' },
+    STONE:    { ground: 'stone-ground', plat: 'stone-platform', hp: 108, worldNum: '★ EX', border: 'border-emerald-300/95', title: '🪨 ANCIENT STONE COLOSSUS (SECRET)', hud: 'บอสลับ (HC): อสูรหินโบราณ', tip: '💀 บอสลับปรากฏตัวหลังจบเกมโหมด HARDCORE! อสูรหินมีเกราะศิลาและท่าทุบปฐพีสุดโหด — ใช้ไม้ตาย/มนต์อสูรเจาะเกราะ!' }
   };
   const cfg = cfgMap[theme] || cfgMap.MUSHROOM;
 
   scene.background = skyTextures[theme] || skyTextures.THUNDER;
   setupParallaxBackdrop(theme);
-  scene.fog = new THREE.FogExp2(theme === 'MUSHROOM' ? 0x93c5fd : (theme === 'WATER' ? 0x0891b2 : (theme === 'FIRE' ? 0x7c1d18 : (theme === 'ICE' ? 0x7dd3fc : 0x1e1b4b))), 0.0055);
+  scene.fog = new THREE.FogExp2(theme === 'MUSHROOM' ? 0x93c5fd : (theme === 'WATER' ? 0x0891b2 : (theme === 'FIRE' ? 0x7c1d18 : (theme === 'ICE' ? 0x7dd3fc : (theme === 'STONE' ? 0x0f2924 : 0x1e1b4b)))), 0.0055);
 
   player.x = -7.5; player.y = 2.0; player.vx = 0; player.vy = 0;
   player.facing = 1; player.jumpsLeft = 2; player.dashTimer = 0; player.burstTimer = 0;
@@ -1868,6 +1878,8 @@ function setupBossStage(theme = 'MUSHROOM') {
     planet.position.set(-9, 8.5, -16);
     const pr = new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.2, 8, 32), new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xeab308, emissiveIntensity: 0.4 }));
     pr.rotation.set(1.2, 0.35, 0); planet.add(pr); worldGroup.add(planet);
+  } else if (theme === 'STONE') {
+    // Keep the hand-painted ancient stone monolith temple backdrop clean and unobstructed
   }
 
 
@@ -1934,7 +1946,7 @@ function setupBossStage(theme = 'MUSHROOM') {
   bossHud.classList.remove('hidden');
   hudStage.textContent = cfg.hud;
   AudioFX.playBGM(theme, true);
-  showStageIntro(`2.5D WORLD ${cfg.worldNum} • BOSS BATTLE`, cfg.hud, cfg.title, cfg.border);
+  showStageIntro(theme === 'STONE' ? '💀 SECRET EX STAGE • HARDCORE BOSS' : `2.5D WORLD ${cfg.worldNum} • BOSS BATTLE`, cfg.hud, cfg.title, cfg.border);
   showTip(cfg.tip, 5.2);
   updateHUD();
 }
@@ -2061,7 +2073,8 @@ function enterBossPhase2() {
     WATER:    '🫧 ร่าง 2! เจ้าสมุทรยิงฟองสบู่กักขัง — ถ้าติดฟองสบู่ลอยขึ้น ให้กดโจมตี (X/Y) รัวๆ เพื่อแตกฟอง!',
     THUNDER:  '⚡ ร่าง 2! จักรพรรดิสายฟ้าเปิดเสา Tesla ยิงขวางลาน — หลบเส้นสายฟ้า รอไฟดับแล้วค่อยโจมตี!',
     ICE:      '🥶 ร่าง 2! จักรพรรดิน้ำแข็งปล่อยพายุหิมะแช่แข็ง — ถ้าโดนแข็งให้กดกระโดด (Space/B) รัวๆ!',
-    SPACE:    '☄️ ร่าง 2! จักรพรรดิอวกาศเรียกฝนอุกกาบาตรัวๆ — หลบจนกว่าฝนอุกกาบาตจะหยุดแล้วค่อยโจมตี!'
+    SPACE:    '☄️ ร่าง 2! จักรพรรดิอวกาศเรียกฝนอุกกาบาตรัวๆ — หลบจนกว่าฝนอุกกาบาตจะหยุดแล้วค่อยโจมตี!',
+    STONE:    '🪨🔥 ร่าง 2! อสูรหินโบราณปลุกพลังรูนทองคำ — ระวังเกราะศิลาและมหาอุกกาบาตหินถล่มปฐพี!'
   };
   showTip(p2Tips[boss.theme] || '🔥 บอสเข้าสู่ร่างที่ 2 แล้ว!', 5.2);
   updateHUD();
@@ -2350,6 +2363,7 @@ function updateBossAI(dt) {
       else if (boss.theme === 'WATER') { STATE.nextStage = 'STAGE3'; warpText.textContent = '🌋 ทะลุมิติสู่โลกแห่งไฟ 3D! 🌋'; }
       else if (boss.theme === 'FIRE') { STATE.nextStage = 'STAGE4'; warpText.textContent = '⚡ ทะลุมิติสู่โลกแห่งสายฟ้า 3D! ⚡'; }
       else if (boss.theme === 'THUNDER') { STATE.nextStage = 'STAGE5'; STATE.nextSubStage = 1; warpText.textContent = '❄️ ทะลุมิติสู่โลกแห่งน้ำแข็ง 5-1! ❄️'; }
+      else if (boss.theme === 'SPACE') { STATE.nextStage = 'BOSS_STONE'; warpText.textContent = '💀🪨 บอสลับปรากฏตัว! วิหารอสูรหินโบราณ! 🪨💀'; }
       else { STATE.nextStage = 'STAGE6'; STATE.nextSubStage = 1; warpText.textContent = '🚀 ทะลุมิติสู่โลกอวกาศ 6-1! 🚀'; }
       STATE.mode = 'PORTAL_WARP'; STATE.warpTimer = 0;
       bossHud.classList.add('hidden'); warpOverlay.classList.remove('hidden');
@@ -2738,7 +2752,8 @@ const RPG_BOSS_SPECS = {
   FIRE:     { atkName: 'ลูกไฟลาวาเพลิง',   ultName: 'ระเบิดภูเขาไฟพิโรธ!',      col: 0xf97316, gimmick: 'heavy'  },
   THUNDER:  { atkName: 'สายฟ้าฟาดคู่',     ultName: 'พายุอัสนีบาตทลายฟ้า!',     col: 0xfacc15, gimmick: 'fast'   },
   ICE:      { atkName: 'หอกน้ำแข็งเยือกแข็ง', ultName: 'พายุหิมะแช่แข็ง!',       col: 0x7dd3fc, gimmick: 'chill'  },
-  SPACE:    { atkName: 'ลำแสงคอสมิกโนวา',  ultName: 'หลุมดำกลืนกินดวงดาว!',     col: 0xe879f9, gimmick: 'drain'  }
+  SPACE:    { atkName: 'ลำแสงคอสมิกโนวา',  ultName: 'หลุมดำกลืนกินดวงดาว!',     col: 0xe879f9, gimmick: 'drain'  },
+  STONE:    { atkName: 'กำปั้นศิลาถล่มปฐพี', ultName: 'มหาอุกกาบาตหินบรรพกาล!', col: 0x34d399, gimmick: 'stone_armor' }
 };
 
 const RPG_SUMMONS = {
@@ -2961,7 +2976,9 @@ function updateRpgButtonsAndBadges() {
     if (RPG.guarding) badges.push('<span class="px-2 py-0.5 rounded-full bg-emerald-900/90 border border-emerald-400/70 text-emerald-200 text-[10px] font-bold">🛡️ ตั้งการ์ดอยู่</span>');
     if (RPG.playerPoison > 0) badges.push('<span class="px-2 py-0.5 rounded-full bg-purple-900/90 border border-purple-400/70 text-purple-200 text-[10px] font-bold">☠️ พิษ (' + RPG.playerPoison + ')</span>');
     if (RPG.bossBurn > 0) badges.push('<span class="px-2 py-0.5 rounded-full bg-orange-900/90 border border-orange-400/70 text-orange-200 text-[10px] font-bold">🔥 บอสติดเผา (' + RPG.bossBurn + ')</span>');
-    if (RPG.bossShield) badges.push('<span class="px-2 py-0.5 rounded-full bg-cyan-900/90 border border-cyan-300/70 text-cyan-200 text-[10px] font-bold">💧 เกราะน้ำบอส</span>');
+    if (RPG.bossShield) badges.push(boss && boss.theme === 'STONE'
+      ? '<span class="px-2 py-0.5 rounded-full bg-emerald-900/90 border border-emerald-300/70 text-emerald-200 text-[10px] font-bold">🪨 เกราะศิลาบอส</span>'
+      : '<span class="px-2 py-0.5 rounded-full bg-cyan-900/90 border border-cyan-300/70 text-cyan-200 text-[10px] font-bold">💧 เกราะน้ำบอส</span>');
     if (RPG.bossStunned) badges.push('<span class="px-2 py-0.5 rounded-full bg-amber-900/90 border border-amber-300/70 text-amber-200 text-[10px] font-bold">💫 บอสมึนงง!</span>');
     el.badgesEl.innerHTML = badges.join('');
   }
@@ -3346,7 +3363,21 @@ function applyRpgSummonImpact() {
     }
     const _rewMsg = grantBossDefeatSummon(boss.theme);
     exitRpgBossBattle();
-    if (boss.theme === 'SPACE') {
+    if (boss.theme === 'STONE') {
+      if (_rewMsg) showTip(_rewMsg, 3.6);
+      triggerFinale();
+    } else if (boss.theme === 'SPACE' && STATE.difficulty === 'HARDCORE') {
+      boss.state = 'DEFEATED';
+      boss.mesh.visible = false;
+      STATE.bossClearTimer = 2.0;
+      addScoreAndCoins(1000);
+      player.hp = player.maxHp;
+      AudioFX.portal();
+      addShake(0.55, 0.5);
+      spawnParticles3D(boss.x, 2.0, 68, [0x34d399, 0xfbbf24, 0xe879f9, 0xffffff], 4.5, 14, 1.25);
+      showTip('💀🪨 ชนะจักรพรรดิอวกาศในโหมด HC! พลังศิลาโบราณกำลังปลุกบอสลับ "อสูรหิน"... (ฟื้น HP เต็ม 100%)', 4.5);
+      updateHUD();
+    } else if (boss.theme === 'SPACE') {
       if (_rewMsg) showTip(_rewMsg, 3.6);
       triggerFinale();
     } else {
@@ -3403,11 +3434,11 @@ function applyHeroAttackImpact() {
   const pierced = (RPG.pendingAction === 'skill' && sk.effect === 'pierce') || RPG.pendingAction === 'burst' || res === 'perfect';
   if (RPG.bossShield && !pierced) {
     dmg = Math.max(1, Math.round(dmg * 0.5));
-    spawnRpgPopup('💧 เกราะลดดาเมจ!', 'boss', 'text-cyan-300');
+    spawnRpgPopup(boss.theme === 'STONE' ? '🪨 เกราะศิลาลดดาเมจ!' : '💧 เกราะน้ำลดดาเมจ!', 'boss', boss.theme === 'STONE' ? 'text-emerald-300' : 'text-cyan-300');
   } else if (RPG.bossShield && pierced) {
     RPG.bossShield = false;
     if (bossShieldMesh) bossShieldMesh.visible = false;
-    spawnRpgPopup('💥 ทำลายเกราะน้ำ!', 'boss', 'text-sky-200');
+    spawnRpgPopup(boss.theme === 'STONE' ? '💥 ทำลายเกราะศิลา!' : '💥 ทำลายเกราะน้ำ!', 'boss', boss.theme === 'STONE' ? 'text-amber-200' : 'text-sky-200');
   }
 
   // Hero Skill bonus effects
@@ -3470,7 +3501,21 @@ function applyHeroAttackImpact() {
     // Boss Defeated!
     const _rewMsg = grantBossDefeatSummon(boss.theme);
     exitRpgBossBattle();
-    if (boss.theme === 'SPACE') {
+    if (boss.theme === 'STONE') {
+      if (_rewMsg) showTip(_rewMsg, 3.6);
+      triggerFinale();
+    } else if (boss.theme === 'SPACE' && STATE.difficulty === 'HARDCORE') {
+      boss.state = 'DEFEATED';
+      boss.mesh.visible = false;
+      STATE.bossClearTimer = 2.0;
+      addScoreAndCoins(1000);
+      player.hp = player.maxHp;
+      AudioFX.portal();
+      addShake(0.55, 0.5);
+      spawnParticles3D(boss.x, 2.0, 68, [0x34d399, 0xfbbf24, 0xe879f9, 0xffffff], 4.5, 14, 1.25);
+      showTip('💀🪨 ชนะจักรพรรดิอวกาศในโหมด HC! พลังศิลาโบราณกำลังปลุกบอสลับ "อสูรหิน"... (ฟื้น HP เต็ม 100%)', 4.5);
+      updateHUD();
+    } else if (boss.theme === 'SPACE') {
       if (_rewMsg) showTip(_rewMsg, 3.6);
       triggerFinale();
     } else {
@@ -3521,9 +3566,15 @@ function startBossTurnPhase() {
   // Decide if boss charges this turn (telegraphing rage pose!)
   if (!RPG.bossCharging && (RPG.turnCount % 3 === 0 || (boss.phaseNum === 2 && RPG.turnCount % 2 === 0 && Math.random() < 0.6))) {
     RPG.bossCharging = true;
-    if (spec.gimmick === 'shield') {
+    if (spec.gimmick === 'shield' || spec.gimmick === 'stone_armor') {
       RPG.bossShield = true;
-      if (bossShieldMesh) { bossShieldMesh.visible = true; bossShieldMesh.position.set(boss.x, 2.4, 0); }
+      if (bossShieldMesh) {
+        if (bossShieldMesh.material && bossShieldMesh.material.color) {
+          bossShieldMesh.material.color.setHex(spec.gimmick === 'stone_armor' ? 0x34d399 : 0x38bdf8);
+        }
+        bossShieldMesh.visible = true;
+        bossShieldMesh.position.set(boss.x, 2.4, 0);
+      }
     }
     boss.state = 'BLIZZARD_HOVER'; // triggers rage pose!
     AudioFX.bossSlam();
@@ -3556,7 +3607,7 @@ function beginBossDefenseTiming() {
   RPG.phase = 'TIMING_DEF';
   boss.attackPoseTimer = 1.3;
   const tier = RPG.bossAttackTier || 'normal';
-  const phaseSpd = (boss.phaseNum === 2 ? 0.22 : 0) + (spec.gimmick === 'fast' ? 0.22 : 0);
+  const phaseSpd = (boss.phaseNum === 2 ? 0.22 : 0) + (spec.gimmick === 'fast' ? 0.22 : (spec.gimmick === 'stone_armor' ? 0.14 : 0));
   const guardUpg = (typeof getUpgradeLevel === 'function') ? getUpgradeLevel('guard') : 0;
   const guardBoost = 1 + guardUpg * 0.12;
 
@@ -3623,7 +3674,7 @@ function applyBossAttackImpact() {
   RPG.bossCharging = false;
 
   let rawDmg = isUlt ? 2 : (RPG.bossAttackTier === 'fierce' ? 2 : 1);
-  if ((spec.gimmick === 'heavy' || boss.phaseNum === 2) && isUlt) rawDmg = 3;
+  if ((spec.gimmick === 'heavy' || spec.gimmick === 'stone_armor' || boss.phaseNum === 2) && isUlt) rawDmg = 3;
 
   let finalDmg = rawDmg;
   if (defRes === 'perfect') {

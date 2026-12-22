@@ -41,6 +41,11 @@ const AudioFX = {
       label: '🎵 ดนตรี: โลกอวกาศ 3D', bpm: 142, leadType: 'sine', bassType: 'sawtooth',
       lead: [523.25, 659.25, 783.99, 1046.5, 987.77, 783.99, 659.25, 587.33, 523.25, 783.99, 1174.66, 1046.5, 880.0, 783.99, 659.25, 0],
       bass: [130.81, 130.81, 196.0, 130.81, 110.0, 110.0, 164.81, 110.0, 146.83, 146.83, 220.0, 146.83, 196.0, 164.81, 130.81, 0]
+    },
+    STONE: {
+      label: '🎵 ดนตรี: วิหารอสูรหินโบราณ 3D', bpm: 128, leadType: 'sawtooth', bassType: 'square',
+      lead: [293.66, 0, 349.23, 440.0, 415.30, 349.23, 293.66, 261.63, 293.66, 440.0, 523.25, 493.88, 440.0, 349.23, 329.63, 0],
+      bass: [73.42, 73.42, 110.0, 73.42, 65.41, 65.41, 98.0, 65.41, 87.31, 87.31, 110.0, 87.31, 82.41, 73.42, 65.41, 0]
     }
   },
   init() {
@@ -643,7 +648,8 @@ const WORLD_BG_FILES = {
   FIRE:     './assets/bg_fire.jpg',
   THUNDER:  './assets/bg_thunder.jpg',
   ICE:      './assets/bg_ice.jpg',
-  SPACE:    './assets/bg_space.jpg'
+  SPACE:    './assets/bg_space.jpg',
+  STONE:    './assets/bg_stone.jpg'
 };
 const BOSS_SPRITE_FILES = {
   MUSHROOM: { idle: './assets/boss_mushroom.png', attack: './assets/boss_mushroom_attack.png', rage: './assets/boss_mushroom_rage.png' },
@@ -651,7 +657,8 @@ const BOSS_SPRITE_FILES = {
   FIRE:     { idle: './assets/boss_fire.png',     attack: './assets/boss_fire_attack.png',     rage: './assets/boss_fire_rage.png' },
   THUNDER:  { idle: './assets/boss_thunder.png',  attack: './assets/boss_thunder_attack.png',  rage: './assets/boss_thunder_rage.png' },
   ICE:      { idle: './assets/boss_ice.png',      attack: './assets/boss_ice_attack.png',      rage: './assets/boss_ice_rage.png' },
-  SPACE:    { idle: './assets/boss_space.png',    attack: './assets/boss_space_attack.png',    rage: './assets/boss_space_rage.png' }
+  SPACE:    { idle: './assets/boss_space.png',    attack: './assets/boss_space_attack.png',    rage: './assets/boss_space_rage.png' },
+  STONE:    { idle: './assets/boss_stone.png',    attack: './assets/boss_stone_attack.png',    rage: './assets/boss_stone_rage.png' }
 };
 
 Object.entries(WORLD_BG_FILES).forEach(([key, url]) => {
@@ -708,7 +715,8 @@ const THEME_ATMO = {
   FIRE:     { rayCol: 0xff7b1c, moteCols: [0xfde047, 0xf97316, 0xef4444], fgCol: 0x1c0806, rayAlpha: 0.09 },
   THUNDER:  { rayCol: 0x60a5fa, moteCols: [0xfef08a, 0x38bdf8, 0xc084fc], fgCol: 0x0b0a24, rayAlpha: 0.08 },
   ICE:      { rayCol: 0x38bdf8, moteCols: [0xbae6fd, 0x7dd3fc, 0x67e8f9], fgCol: 0x082038, rayAlpha: 0.07 },
-  SPACE:    { rayCol: 0xc084fc, moteCols: [0xfde047, 0x67e8f9, 0xf472b6], fgCol: 0x0c0524, rayAlpha: 0.09 }
+  SPACE:    { rayCol: 0xc084fc, moteCols: [0xfde047, 0x67e8f9, 0xf472b6], fgCol: 0x0c0524, rayAlpha: 0.09 },
+  STONE:    { rayCol: 0x34d399, moteCols: [0x34d399, 0xfbbf24, 0x94a3b8], fgCol: 0x0b1715, rayAlpha: 0.10 }
 };
 
 function setupParallaxBackdrop(theme) {
@@ -1379,6 +1387,23 @@ const skyTextures = {
       const r = (i % 5 === 0) ? 2.4 : 1.3;
       g.beginPath(); g.arc((i * 89) % w, (i * 61) % h, r, 0, Math.PI * 2); g.fill();
     }
+  }),
+  STONE: makeCanvasTex(512, 512, (g, w, h) => {
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0.0, '#0f172a');
+    grad.addColorStop(0.45, '#1e293b');
+    grad.addColorStop(0.78, '#134e4a');
+    grad.addColorStop(1.0, '#0b1715');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    const mist = g.createRadialGradient(w * 0.5, h * 0.4, 20, w * 0.5, h * 0.4, 230);
+    mist.addColorStop(0, 'rgba(52,211,153,0.28)'); mist.addColorStop(1, 'rgba(52,211,153,0)');
+    g.fillStyle = mist; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 65; i++) {
+      g.fillStyle = i % 3 === 0 ? '#34d399' : '#fbbf24';
+      g.globalAlpha = 0.35 + (i % 4) * 0.12;
+      g.beginPath(); g.arc((i * 73) % w, (i * 97) % h, (i % 3 === 0) ? 2.2 : 1.2, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1.0;
   })
 };
 
@@ -1476,6 +1501,33 @@ const texSpace = makeCanvasTex(256, 128, (g, w, h) => {
   g.strokeStyle = 'rgba(56,189,248,0.55)'; g.lineWidth = 2;
   for (let x = 32; x < w; x += 32) { g.beginPath(); g.moveTo(x, 8); g.lineTo(x, h - 8); g.stroke(); }
   g.fillStyle = '#e879f9'; g.fillRect(0, 0, w, 9);
+});
+
+const texStone = makeCanvasTex(256, 128, (g, w, h) => {
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, '#475569');
+  grad.addColorStop(0.45, '#334155');
+  grad.addColorStop(1, '#1e293b');
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  // Carved stone slabs
+  g.strokeStyle = '#0f172a'; g.lineWidth = 4;
+  for (let x = 0; x < w; x += 64) {
+    g.strokeRect(x + 2, 2, 60, h - 4);
+  }
+  // Glowing emerald & gold ancient runes along top ledge
+  g.fillStyle = '#34d399'; g.fillRect(0, 0, w, 8);
+  g.fillStyle = '#065f46'; g.fillRect(0, 8, w, 6);
+  for (let x = 22; x < w; x += 64) {
+    g.strokeStyle = (x % 128 === 22) ? 'rgba(52,211,153,0.75)' : 'rgba(251,191,36,0.75)';
+    g.lineWidth = 3;
+    g.strokeRect(x, 34, 20, 44);
+    g.beginPath(); g.moveTo(x + 10, 26); g.lineTo(x + 10, 86); g.stroke();
+  }
+  // Moss flecks
+  g.fillStyle = 'rgba(74,222,128,0.28)';
+  for (let i = 0; i < 18; i++) {
+    g.fillRect((i * 37) % w, 6 + (i % 4) * 5, 10, 4);
+  }
 });
 
 scene.background = skyTextures.MUSHROOM;
@@ -2648,7 +2700,8 @@ function createBoss3D(theme) {
     FIRE:     { size: 8.9, yOff: 4.35, glow: 0xff6b00, ring: 0xf97316, rage: 0xef4444, emissive: 0x7c2d12 },
     THUNDER:  { size: 8.8, yOff: 4.30, glow: 0x38bdf8, ring: 0xfacc15, rage: 0x00e5ff, emissive: 0x262268 },
     ICE:      { size: 8.8, yOff: 4.30, glow: 0x7dd3fc, ring: 0xbae6fd, rage: 0x38bdf8, emissive: 0x075985 },
-    SPACE:    { size: 9.4, yOff: 4.60, glow: 0xe879f9, ring: 0xf472b6, rage: 0x00f0ff, emissive: 0x3b0764 }
+    SPACE:    { size: 9.4, yOff: 4.60, glow: 0xe879f9, ring: 0xf472b6, rage: 0x00f0ff, emissive: 0x3b0764 },
+    STONE:    { size: 9.6, yOff: 4.70, glow: 0x34d399, ring: 0xfbbf24, rage: 0xf59e0b, emissive: 0x064e3b }
   };
   const cfg = BOSS_CFG[theme] || BOSS_CFG.MUSHROOM;
 
@@ -2750,7 +2803,7 @@ function createBoss3D(theme) {
     new THREE.MeshBasicMaterial({ color: 0x050714, transparent: true, opacity: 0.48, depthWrite: false })
   );
   shadowDisc.rotation.x = -Math.PI / 2;
-  shadowDisc.position.y = 0.03;
+  shadowDisc.position.y = 0.065;
   g.add(shadowDisc);
 
   const runeRing = new THREE.Mesh(
@@ -2758,7 +2811,7 @@ function createBoss3D(theme) {
     new THREE.MeshBasicMaterial({ color: cfg.ring, transparent: true, opacity: 0.68 })
   );
   runeRing.rotation.x = Math.PI / 2;
-  runeRing.position.y = 0.08;
+  runeRing.position.y = 0.11;
   g.add(runeRing);
 
   // Orbiting 3D Elemental Shards / Galaxy Rings
@@ -2776,6 +2829,21 @@ function createBoss3D(theme) {
     );
     gal2.rotation.x = 1.42; gal2.rotation.y = -0.38;
     spinPart.add(gal1, gal2);
+  } else if (theme === 'STONE') {
+    const runeHalo = new THREE.Mesh(
+      new THREE.TorusGeometry(4.2, 0.09, 6, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.72 })
+    );
+    runeHalo.rotation.x = 1.18; runeHalo.rotation.y = -0.25;
+    spinPart.add(runeHalo);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, emissive: 0x10b981, emissiveIntensity: 0.55, roughness: 0.7 });
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.88, 0.24), rockMat);
+      slab.position.set(Math.cos(a) * 4.2, Math.sin(a * 2) * 0.75, Math.sin(a) * 1.6);
+      slab.rotation.set(0.25 * k, a, 0.3);
+      spinPart.add(slab);
+    }
   } else {
     const shardMat = new THREE.MeshBasicMaterial({ color: cfg.glow, transparent: true, opacity: 0.8 });
     for (let k = 0; k < 4; k++) {

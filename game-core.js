@@ -79,6 +79,7 @@ function startNewGame(startAt = 'STAGE1') {
   else if (startAt === 'STAGE5') setupStage5(1);
   else if (startAt === 'STAGE6') setupStage6(1);
   else if (startAt === 'BOSS') setupBossStage('SPACE');
+  else if (startAt === 'BOSS_STONE') setupBossStage('STONE');
   else setupStage1(true, 1);
 }
 
@@ -210,6 +211,13 @@ function triggerFinale() {
   if ((STATE.difficulty === 'HARD' || STATE.difficulty === 'HARDCORE') && !shopData.hardcoreUnlocked) {
     shopData.hardcoreUnlocked = true;
     unlockMsgs.push('💀 ปลดล็อกระดับความยากลับ HARDCORE (1 ชีวิต) แล้ว!');
+  }
+  if (boss && boss.theme === 'STONE') {
+    shopData.secretBossDefeated = true;
+    addScoreAndCoins(2500);
+    unlockMsgs.push('🪨🏆 พิชิตบอสลับ "อสูรหินโบราณ" ในโหมด HARDCORE สำเร็จ! (+2500 ★)');
+  } else if (STATE.difficulty !== 'HARDCORE') {
+    unlockMsgs.push('💡 เคล็ดลับ: พิชิตเกมในโหมด 💀 HC เพื่อปลดล็อกบอสลับหลังจบเกม 1 รอบ!');
   }
   saveShopData();
   renderDifficultyUI();
@@ -560,7 +568,19 @@ function damageBoss(dmg, hx, hy) {
       enterBossPhase2();
       return;
     }
-    if (boss.theme === 'SPACE') {
+    if (boss.theme === 'STONE') {
+      triggerFinale();
+    } else if (boss.theme === 'SPACE' && STATE.difficulty === 'HARDCORE') {
+      boss.state = 'DEFEATED';
+      boss.mesh.visible = false;
+      STATE.bossClearTimer = 2.0;
+      addScoreAndCoins(1000);
+      player.hp = player.maxHp;
+      AudioFX.portal(); addShake(0.55, 0.5);
+      spawnParticles3D(boss.x, boss.y + 1.6, 68, [0x34d399, 0xfbbf24, 0xe879f9, 0xffffff], 4.5, 14, 1.25);
+      showTip('💀🪨 ชนะจักรพรรดิอวกาศในโหมด HC! พลังศิลาโบราณกำลังปลุกบอสลับ "อสูรหิน"... (ฟื้น HP เต็ม 100%)', 4.5);
+      updateHUD();
+    } else if (boss.theme === 'SPACE') {
       triggerFinale();
     } else {
       boss.state = 'DEFEATED';
@@ -878,6 +898,7 @@ function update(dt) {
       else if (STATE.nextStage === 'STAGE5') setupStage5(nextSub);
       else if (STATE.nextStage === 'BOSS_ICE') setupBossStage('ICE');
       else if (STATE.nextStage === 'STAGE6') setupStage6(nextSub);
+      else if (STATE.nextStage === 'BOSS_STONE') setupBossStage('STONE');
       else setupBossStage('SPACE');
     }
     return;
@@ -2515,5 +2536,16 @@ window.onload = () => {
   if (rafId) cancelAnimationFrame(rafId);
   lastTime = 0;
   rafId = requestAnimationFrame(animate);
-  initIntroTrailer();
+  const previewStage = new URLSearchParams(window.location.search).get('stage');
+  if (previewStage === 'BOSS_STONE') {
+    const introOv = document.getElementById('overlay-intro');
+    if (introOv) introOv.classList.add('hidden');
+    startNewGame('BOSS_STONE');
+    STATE.difficulty = 'HARDCORE';
+    STATE.lives = 1;
+    STATE.maxLives = 1;
+    updateHUD();
+  } else {
+    initIntroTrailer();
+  }
 };
